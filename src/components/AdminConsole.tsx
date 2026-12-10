@@ -1,0 +1,980 @@
+import { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  ArrowLeft,
+  Camera,
+  Check,
+  Clock,
+  Copy,
+  Database,
+  Download,
+  History,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Save,
+  Search,
+  Send,
+  ShoppingCart,
+  SlidersHorizontal,
+  Store,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { DRIVE_SNAPSHOT_SCRIPT_TEMPLATE } from '../constants/driveSnapshotScript';
+import { encodeSharedConfig } from '../core/configQr';
+import { formatDuration } from '../core/sessionMachine';
+import {
+  adjustStudentStats,
+  createEmptyStudentRecord,
+  normalizeStudentKey,
+} from '../core/studentLedger';
+import {
+  isValidFirebaseConfig,
+  parseFirebaseConfigInput,
+  testFirebaseConnection,
+} from '../services/firebaseClient';
+import { uploadSnapshotToDrive } from '../services/driveSnapshotClient';
+import type { AppSettings, KioskProduct, StudentRecord } from '../types/reading';
+import { ReadingMascot } from './CuteMascots';
+import { KioskStorefront } from './KioskStorefront';
+
+interface AdminConsoleProps {
+  settings: AppSettings;
+  students: StudentRecord[];
+  catalog: KioskProduct[];
+  dataSource: 'firebase' | 'local';
+  isRefreshing: boolean;
+  onRefreshStudents: () => Promise<void>;
+  onRefreshCatalog: () => Promise<void>;
+  onCatalogUpdated: (next: KioskProduct[]) => void;
+  onSaveStudent: (student: StudentRecord) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteStudent: (studentKey: string) => Promise<{ ok: boolean; error?: string }>;
+  onSaveCatalog: (items: KioskProduct[]) => Promise<{ ok: boolean; error?: string }>;
+  onSaveSettings: (next: AppSettings) => Promise<void>;
+  onBackToStudent: () => void;
+}
+
+type AdminTab = 'STUDENTS' | 'KIOSK' | 'CATALOG' | 'FIREBASE';
+
+export function AdminConsole({
+  settings,
+  students,
+  catalog,
+  dataSource,
+  isRefreshing,
+  onRefreshStudents,
+  onRefreshCatalog,
+  onCatalogUpdated,
+  onSaveStudent,
+  onDeleteStudent,
+  onSaveCatalog,
+  onSaveSettings,
+  onBackToStudent,
+}: AdminConsoleProps) {
+  const [tab, setTab] = useState<AdminTab>('STUDENTS');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [editMinutes, setEditMinutes] = useState(0);
+  const [editSeconds, setEditSeconds] = useState(0);
+  const [editEarned, setEditEarned] = useState(0);
+  const [editSpent, setEditSpent] = useState(0);
+  const [studentMsg, setStudentMsg] = useState<string | null>(null);
+  const [showAddStudent, setShowAddStudent] = useState(false);
+  const [newStudentName, setNewStudentName] = useState('');
+
+  // Catalog draft
+  const [catalogDraft, setCatalogDraft] = useState<KioskProduct[]>(catalog);
+  const [newProdEmoji, setNewProdEmoji] = useState('🎈');
+  const [newProdName, setNewProdName] = useState('');
+  const [newProdPrice, setNewProdPrice] = useState(10);
+  const [newProdStock, setNewProdStock] = useState(15);
+  const [catalogSavedMsg, setCatalogSavedMsg] = useState<string | null>(null);
+
+  // Settings & Firebase draft
+  const [draft, setDraft] = useState<AppSettings>(settings);
+  const [firebasePaste, setFirebasePaste] = useState('');
+  const [fbTestMsg, setFbTestMsg] = useState<string | null>(null);
+  const [snapTestMsg, setSnapTestMsg] = useState<string | null>(null);
+  const [copiedDriveScript, setCopiedDriveScript] = useState(false);
+  const [configQrUrl, setConfigQrUrl] = useState('');
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    setCatalogDraft(catalog);
+  }, [catalog]);
+
+  useEffect(() => {
+    if (tab !== 'FIREBASE') return;
+    let active = true;
+    void (async () => {
+      const url = await QRCode.toDataURL(encodeSharedConfig(draft), { width: 205, margin: 2 });
+      if (active) setConfigQrUrl(url);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [draft, tab]);
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter((s) => s.studentName.toLowerCase().includes(q));
+  }, [searchQuery, students]);
+
+  const selectedStudent = useMemo(
+    () => students.find((s) => s.studentKey === selectedKey) ?? null,
+    [selectedKey, students]
+  );
+
+  const totalBalance = useMemo(
+    () => students.reduce((acc, s) => acc + (s.earnedPoints - s.spentPoints), 0),
+    [students]
+  );
+
+  const totalReadingSec = useMemo(
+    () => students.reduce((acc, s) => acc + s.activeReadingSec, 0),
+    [students]
+  );
+
+  const openStudentEditor = (student: StudentRecord) => {
+    setSelectedKey(student.studentKey);
+    setEditMinutes(Math.floor(student.activeReadingSec / 60));
+    setEditSeconds(student.activeReadingSec % 60);
+    setEditEarned(student.earnedPoints);
+    setEditSpent(student.spentPoints);
+    setStudentMsg(null);
+  };
+
+  const handleSaveStudentChanges = async () => {
+    if (!selectedStudent) return;
+    const totalSec = Math.max(0, editMinutes * 60 + editSeconds);
+    const updated = adjustStudentStats(
+      selectedStudent,
+      {
+        activeReadingSec: totalSec,
+        earnedPoints: editEarned,
+        spentPoints: editSpent,
+      },
+      new Date().toISOString()
+    );
+    const res = await onSaveStudent(updated);
+    setStudentMsg(res.ok ? '저장되었습니다!' : `저장 실패: ${res.error}`);
+  };
+
+  const handleDeleteSelectedStudent = async () => {
+    if (!selectedStudent) return;
+    const res = await onDeleteStudent(selectedStudent.studentKey);
+    if (res.ok) {
+      setSelectedKey(null);
+    } else {
+      setStudentMsg(`삭제 실패: ${res.error}`);
+    }
+  };
+
+  const handleCreateStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newStudentName.trim();
+    if (!trimmed) return;
+    const key = normalizeStudentKey(trimmed);
+    const existing = students.find((s) => s.studentKey === key);
+    if (existing) {
+      setShowAddStudent(false);
+      setNewStudentName('');
+      openStudentEditor(existing);
+      return;
+    }
+    const created = createEmptyStudentRecord(trimmed, new Date().toISOString());
+    await onSaveStudent(created);
+    setShowAddStudent(false);
+    setNewStudentName('');
+    openStudentEditor(created);
+  };
+
+  const handleAddCatalogProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProdName.trim()) return;
+    const next: KioskProduct = {
+      id: `prod-${Date.now().toString(36)}`,
+      name: newProdName.trim(),
+      price: Math.max(1, Number(newProdPrice) || 1),
+      stock: Math.max(0, Number(newProdStock) || 0),
+      emoji: newProdEmoji.trim() || '🎁',
+      enabled: true,
+    };
+    setCatalogDraft((prev) => [...prev, next]);
+    setNewProdName('');
+  };
+
+  const handleSaveCatalogAll = async () => {
+    const res = await onSaveCatalog(catalogDraft);
+    setCatalogSavedMsg(res.ok ? '키오스크 메뉴판이 저장되었습니다!' : `저장 실패: ${res.error}`);
+    window.setTimeout(() => setCatalogSavedMsg(null), 2500);
+  };
+
+  const handleApplyFirebasePaste = () => {
+    const parsed = parseFirebaseConfigInput(firebasePaste);
+    if (!parsed) {
+      setFbTestMsg('유효한 Firebase 설정(apiKey, projectId, appId 포함)을 찾을 수 없습니다.');
+      return;
+    }
+    setDraft((prev) => ({ ...prev, firebaseConfig: parsed }));
+    setFbTestMsg(`설정 추출 완료! 프로젝트 ID: ${parsed.projectId} (저장하기를 눌러 적용하세요)`);
+  };
+
+  const handleTestFirebase = async () => {
+    setFbTestMsg('Firebase 연결 확인 중...');
+    const res = await testFirebaseConnection(draft.firebaseConfig, draft.eventId);
+    setFbTestMsg(res.message);
+  };
+
+  const handleTestSnapshotUpload = async () => {
+    setSnapTestMsg('Google Drive 스냅샷 테스트 업로드 중...');
+    // Tiny 1x1 white JPEG base64 for connection test
+    const tinyJpgBase64 =
+      '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+    const res = await uploadSnapshotToDrive(draft.snapshotWebhookUrl, {
+      eventId: draft.eventId,
+      studentName: '연결테스트',
+      sessionId: 'TEST',
+      status: 'READING',
+      capturedAt: new Date().toISOString(),
+      imageBase64: tinyJpgBase64,
+    });
+    setSnapTestMsg(
+      res.ok
+        ? '성공! Google Drive 내 [독서행사_스냅샷] 폴더에 테스트 이미지가 저장되었습니다.'
+        : `업로드 실패: ${res.error ?? 'URL과 배포 권한("모든 사용자")을 확인하세요.'}`
+    );
+  };
+
+  const handleSaveAllSettings = async () => {
+    await onSaveSettings(draft);
+    setSettingsSavedMsg(true);
+    window.setTimeout(() => setSettingsSavedMsg(false), 2000);
+  };
+
+  const handleExportCsv = () => {
+    const header = '학생이름,독서시간(초),누적포인트,사용포인트,잔여포인트,최고소음,최근갱신\n';
+    const rows = students
+      .map(
+        (s) =>
+          `${s.studentName},${s.activeReadingSec},${s.earnedPoints},${s.spentPoints},${s.earnedPoints - s.spentPoints},${s.peakNoise},${s.updatedAt}`
+      )
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reading-admin-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const fbCfg = draft.firebaseConfig ?? { apiKey: '', authDomain: '', projectId: '', appId: '' };
+
+  return (
+    <div className="kiosk-shell kiosk-shell--scrollable">
+      <header className="kiosk-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button type="button" className="pill-btn" onClick={onBackToStudent}>
+            <ArrowLeft size={16} /> 학생 화면
+          </button>
+          <strong style={{ fontSize: '1.1rem' }}>관리자 모드</strong>
+        </div>
+
+        <div className="teacher-tabs">
+          <button
+            type="button"
+            className={`teacher-tab ${tab === 'STUDENTS' ? 'teacher-tab--active' : ''}`}
+            onClick={() => setTab('STUDENTS')}
+          >
+            <Users size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            학생 독서시간 · 포인트
+          </button>
+          <button
+            type="button"
+            className={`teacher-tab ${tab === 'KIOSK' ? 'teacher-tab--active' : ''}`}
+            onClick={() => setTab('KIOSK')}
+          >
+            <ShoppingCart size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            키오스크 결제
+          </button>
+          <button
+            type="button"
+            className={`teacher-tab ${tab === 'CATALOG' ? 'teacher-tab--active' : ''}`}
+            onClick={() => setTab('CATALOG')}
+          >
+            <Store size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            상품 관리
+          </button>
+          <button
+            type="button"
+            className={`teacher-tab ${tab === 'FIREBASE' ? 'teacher-tab--active' : ''}`}
+            onClick={() => setTab('FIREBASE')}
+          >
+            <Database size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            Firebase · 설정
+          </button>
+        </div>
+      </header>
+
+      {tab === 'KIOSK' && (
+        <KioskStorefront
+          embedded
+          settings={settings}
+          catalog={catalog}
+          isRefreshing={isRefreshing}
+          onRefreshCatalog={onRefreshCatalog}
+          onCatalogUpdated={(nextCatalog) => {
+            onCatalogUpdated(nextCatalog);
+            void onRefreshStudents();
+          }}
+        />
+      )}
+
+      {tab === 'STUDENTS' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="kiosk-toolbar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 260px', maxWidth: 380 }}>
+              <div style={{ position: 'relative', flex: 1 }}>
+                <Search
+                  size={17}
+                  color="#5d6781"
+                  style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }}
+                />
+                <input
+                  type="text"
+                  className="text-input"
+                  style={{ paddingLeft: 40 }}
+                  placeholder="학생 이름 검색..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="kiosk-stats-bar">
+              <div className="kiosk-kpi-pill">
+                저장소 <b>{dataSource === 'firebase' ? 'Firebase' : '로컬'}</b>
+              </div>
+              <div className="kiosk-kpi-pill">
+                학생 <b>{students.length}명</b>
+              </div>
+              <div className="kiosk-kpi-pill">
+                총 독서 <b>{formatDuration(totalReadingSec * 1000)}</b>
+              </div>
+              <div className="kiosk-kpi-pill">
+                잔여 포인트 <b>{totalBalance} P</b>
+              </div>
+              <button
+                type="button"
+                className="pill-btn"
+                disabled={isRefreshing}
+                onClick={() => void onRefreshStudents()}
+              >
+                <RefreshCw size={15} /> {isRefreshing ? '조회 중...' : '새로고침'}
+              </button>
+              <button type="button" className="pill-btn pill-btn--primary" onClick={() => setShowAddStudent(true)}>
+                <Plus size={15} /> 학생 추가
+              </button>
+              <button type="button" className="pill-btn" onClick={handleExportCsv}>
+                <Download size={15} /> CSV
+              </button>
+            </div>
+          </div>
+
+          {filteredStudents.length === 0 ? (
+            <section className="panel-card" style={{ alignItems: 'center', textAlign: 'center', padding: '40px 28px' }}>
+              <ReadingMascot mood="happy" size={84} />
+              <h3 style={{ margin: 0, fontSize: '1.35rem' }}>
+                {students.length === 0 ? '아직 등록된 학생 데이터가 없어요' : '검색된 학생이 없어요'}
+              </h3>
+              <p style={{ margin: 0, color: 'var(--ink-muted)', maxWidth: 460 }}>
+                학생이 독서를 마치면 자동으로 기록되며, 위 <b>[+ 학생 추가]</b> 버튼으로 직접 학생을 등록·관리할 수도 있어요.
+              </p>
+            </section>
+          ) : (
+            <div className="student-wallet-grid">
+              {filteredStudents.map((student) => {
+                const balance = student.earnedPoints - student.spentPoints;
+                return (
+                  <button
+                    key={student.studentKey}
+                    type="button"
+                    className="student-wallet-card"
+                    onClick={() => openStudentEditor(student)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                      <strong style={{ fontSize: '1.2rem' }}>{student.studentName}</strong>
+                      <span className="cute-badge-chip">
+                        <Clock size={12} /> {formatDuration(student.activeReadingSec * 1000)}
+                      </span>
+                    </div>
+                    <div className="wallet-balance">{balance} P</div>
+                    <div className="wallet-subrow">
+                      <span>누적 적립 {student.earnedPoints}P</span>
+                      <span>사용 {student.spentPoints}P</span>
+                    </div>
+                    <div className="wallet-subrow" style={{ fontSize: '0.78rem' }}>
+                      <span>구매 내역 {student.spendHistory.length}건</span>
+                      <span>터치하여 시간·포인트 수정</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'CATALOG' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="panel-card" style={{ gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.3rem' }}>키오스크 메뉴판 상품 등록 & 수량 관리</h3>
+                <span style={{ fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
+                  단일 문서(`meta/catalog`)로 저장되어 키오스크가 열릴 때 최소 1회만 읽습니다.
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {catalogSavedMsg && (
+                  <span style={{ color: '#14966a', fontWeight: 700, fontSize: '0.9rem' }}>
+                    {catalogSavedMsg}
+                  </span>
+                )}
+                <button type="button" className="pill-btn pill-btn--primary" onClick={() => void handleSaveCatalogAll()}>
+                  <Save size={16} /> 메뉴판 저장
+                </button>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleAddCatalogProduct}
+              style={{ display: 'grid', gridTemplateColumns: '80px 1.6fr 110px 110px auto', gap: 10, alignItems: 'end' }}
+            >
+              <div className="field-group">
+                <label className="field-label">이모지</label>
+                <input
+                  className="text-input"
+                  value={newProdEmoji}
+                  onChange={(e) => setNewProdEmoji(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">새 상품명</label>
+                <input
+                  className="text-input"
+                  placeholder="예: 보물 지우개"
+                  value={newProdName}
+                  onChange={(e) => setNewProdName(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">가격 (P)</label>
+                <input
+                  type="number"
+                  min={1}
+                  className="text-input"
+                  value={newProdPrice}
+                  onChange={(e) => setNewProdPrice(Number(e.target.value))}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">수량</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="text-input"
+                  value={newProdStock}
+                  onChange={(e) => setNewProdStock(Number(e.target.value))}
+                />
+              </div>
+              <button type="submit" className="pill-btn pill-btn--pink" style={{ height: 48 }}>
+                <Plus size={16} /> 추가
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {catalogDraft.map((item, idx) => (
+                <div key={item.id} className="catalog-edit-row">
+                  <input
+                    className="text-input"
+                    style={{ width: 64, textAlign: 'center', padding: '10px 8px' }}
+                    value={item.emoji}
+                    onChange={(e) => {
+                      const next = [...catalogDraft];
+                      next[idx] = { ...item, emoji: e.target.value };
+                      setCatalogDraft(next);
+                    }}
+                  />
+                  <input
+                    className="text-input"
+                    value={item.name}
+                    onChange={(e) => {
+                      const next = [...catalogDraft];
+                      next[idx] = { ...item, name: e.target.value };
+                      setCatalogDraft(next);
+                    }}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="number"
+                      min={1}
+                      className="text-input"
+                      style={{ width: 92 }}
+                      value={item.price}
+                      onChange={(e) => {
+                        const next = [...catalogDraft];
+                        next[idx] = { ...item, price: Math.max(1, Number(e.target.value)) };
+                        setCatalogDraft(next);
+                      }}
+                    />
+                    <span className="field-label">P</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="number"
+                      min={0}
+                      className="text-input"
+                      style={{ width: 92 }}
+                      value={item.stock}
+                      onChange={(e) => {
+                        const next = [...catalogDraft];
+                        next[idx] = { ...item, stock: Math.max(0, Number(e.target.value)) };
+                        setCatalogDraft(next);
+                      }}
+                    />
+                    <span className="field-label">개</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`pill-btn ${item.enabled ? 'pill-btn--primary' : ''}`}
+                    onClick={() => {
+                      const next = [...catalogDraft];
+                      next[idx] = { ...item, enabled: !item.enabled };
+                      setCatalogDraft(next);
+                    }}
+                  >
+                    {item.enabled ? '판매중' : '숨김'}
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    aria-label={`${item.name} 삭제`}
+                    onClick={() => setCatalogDraft(catalogDraft.filter((p) => p.id !== item.id))}
+                  >
+                    <Trash2 size={15} color="#ef4444" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'FIREBASE' && (
+        <div className="center-stage" style={{ gridTemplateColumns: '1.25fr 0.75fr' }}>
+          <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
+            <h3 style={{ margin: 0 }}>Firebase Firestore 연결 & 행사 설정</h3>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+              Firebase 콘솔 → 프로젝트 설정 → 웹 앱 추가에서 받은 <code>firebaseConfig</code> 코드 전체를 아래에 붙여넣으면 자동 입력됩니다. (상시 리스너 없이 종료·결제·긴 주기 체크포인트 시에만 최소 전송합니다)
+            </p>
+
+            <div className="field-group">
+              <label className="field-label">firebaseConfig 빠른 붙여넣기 (JSON 또는 JS 코드)</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <textarea
+                  rows={3}
+                  className="text-input"
+                  placeholder={`const firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  appId: "..."\n};`}
+                  value={firebasePaste}
+                  onChange={(e) => setFirebasePaste(e.target.value)}
+                />
+                <button type="button" className="pill-btn" onClick={handleApplyFirebasePaste}>
+                  자동 추출
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="field-group">
+                <label className="field-label">projectId</label>
+                <input
+                  className="text-input"
+                  value={fbCfg.projectId}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      firebaseConfig: { ...fbCfg, projectId: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">apiKey</label>
+                <input
+                  className="text-input"
+                  value={fbCfg.apiKey}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      firebaseConfig: { ...fbCfg, apiKey: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">appId</label>
+                <input
+                  className="text-input"
+                  value={fbCfg.appId}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      firebaseConfig: { ...fbCfg, appId: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">행사 ID (eventId)</label>
+                <input
+                  className="text-input"
+                  value={draft.eventId}
+                  onChange={(e) => setDraft({ ...draft, eventId: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="pill-btn pill-btn--primary" onClick={() => void handleSaveAllSettings()}>
+                <Save size={15} /> 설정 저장하기
+              </button>
+              <button type="button" className="pill-btn" onClick={() => void handleTestFirebase()}>
+                <Send size={15} /> Firebase 연결 테스트
+              </button>
+              {settingsSavedMsg && <span style={{ color: '#14966a', fontWeight: 700 }}>저장 완료!</span>}
+            </div>
+            {fbTestMsg && (
+              <div className={`notice-banner ${fbTestMsg.includes('성공') ? 'notice-banner--quiet' : 'notice-banner--warn'}`}>
+                {fbTestMsg}
+              </div>
+            )}
+
+            <details>
+              <summary style={{ fontSize: '0.86rem', fontWeight: 700, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                <SlidersHorizontal size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                포인트·모션·소음·PIN 세부 설정 열기
+              </summary>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 12 }}>
+                <div className="field-group">
+                  <label className="field-label">행사 제목</label>
+                  <input className="text-input" value={draft.eventTitle} onChange={(e) => setDraft({ ...draft, eventTitle: e.target.value })} />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">분당 포인트 (P)</label>
+                  <input type="number" className="text-input" value={draft.pointsPerMinute} onChange={(e) => setDraft({ ...draft, pointsPerMinute: Number(e.target.value) })} />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">관리자 PIN</label>
+                  <input className="text-input" value={draft.teacherPin} onChange={(e) => setDraft({ ...draft, teacherPin: e.target.value })} />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">체크포인트 주기(초)</label>
+                  <input type="number" min={30} className="text-input" value={draft.checkpointIntervalSec} onChange={(e) => setDraft({ ...draft, checkpointIntervalSec: Number(e.target.value) })} />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">소음 경고(+평균)</label>
+                  <input type="number" className="text-input" value={draft.noiseWarningOffset} onChange={(e) => setDraft({ ...draft, noiseWarningOffset: Number(e.target.value) })} />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">소음 퇴장 기준</label>
+                  <input type="number" className="text-input" value={draft.noiseExitThreshold} onChange={(e) => setDraft({ ...draft, noiseExitThreshold: Number(e.target.value) })} />
+                </div>
+                <div className="field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="field-label">QR 서명 비밀키</label>
+                  <input className="text-input" value={draft.hmacSecret} onChange={(e) => setDraft({ ...draft, hmacSecret: e.target.value })} />
+                </div>
+              </div>
+            </details>
+
+            <details>
+              <summary style={{ fontSize: '0.86rem', fontWeight: 700, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                <Camera size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                학생 카메라 스냅샷 → Google Drive 자동 업로드 설정
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={draft.snapshotEnabled}
+                      onChange={(e) => setDraft({ ...draft, snapshotEnabled: e.target.checked })}
+                    />
+                    독서 중 주기적 스냅샷 업로드 활성화
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="field-label">촬영 주기(초)</span>
+                    <input
+                      type="number"
+                      min={15}
+                      className="text-input"
+                      style={{ width: 90, padding: '8px 10px' }}
+                      value={draft.snapshotIntervalSec}
+                      onChange={(e) =>
+                        setDraft({ ...draft, snapshotIntervalSec: Math.max(15, Number(e.target.value) || 60) })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label">Google Drive Apps Script 웹 앱 URL</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      type="url"
+                      className="text-input"
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      value={draft.snapshotWebhookUrl}
+                      onChange={(e) => setDraft({ ...draft, snapshotWebhookUrl: e.target.value })}
+                    />
+                    <button type="button" className="pill-btn" onClick={() => void handleTestSnapshotUpload()}>
+                      <Send size={14} /> 테스트
+                    </button>
+                  </div>
+                </div>
+
+                {snapTestMsg && (
+                  <div className={`notice-banner ${snapTestMsg.includes('성공') ? 'notice-banner--quiet' : 'notice-banner--warn'}`}>
+                    {snapTestMsg}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="field-label">Drive 저장용 Apps Script 코드 (모든 사용자 배포)</span>
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(DRIVE_SNAPSHOT_SCRIPT_TEMPLATE);
+                      setCopiedDriveScript(true);
+                      window.setTimeout(() => setCopiedDriveScript(false), 2000);
+                    }}
+                  >
+                    {copiedDriveScript ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedDriveScript ? '복사됨!' : 'Code.gs 복사'}
+                  </button>
+                </div>
+                <pre className="code-block" style={{ maxHeight: 150 }}>{DRIVE_SNAPSHOT_SCRIPT_TEMPLATE}</pre>
+              </div>
+            </details>
+          </section>
+
+          <section className="panel-card" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+            <QrCode size={26} color="#f06595" />
+            <h3 style={{ margin: 0 }}>다른 태블릿 일괄 설정 QR</h3>
+            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
+              학생/키오스크 태블릿 초기 화면의 <b>[설정 QR]</b> 버튼으로 찍으면 Firebase 키와 행사 설정이 한 번에 복사됩니다.
+            </p>
+            {configQrUrl && (
+              <img
+                src={configQrUrl}
+                alt="Firebase 설정 공유 QR"
+                style={{ width: 205, height: 205, borderRadius: 16, boxShadow: 'var(--neu-raised-sm)' }}
+              />
+            )}
+            <span className="cute-badge-chip">
+              {isValidFirebaseConfig(draft.firebaseConfig) ? 'Firebase 설정 포함됨' : '로컬 설정 공유'}
+            </span>
+          </section>
+        </div>
+      )}
+
+      {/* Student Detail & Adjustment Modal */}
+      {selectedStudent && (
+        <div className="modal-backdrop" onClick={() => setSelectedKey(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.5rem' }}>{selectedStudent.studentName}</h2>
+                <span style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', fontWeight: 700 }}>
+                  독서 시간 · 누적 포인트 관리 및 구매 내역
+                </span>
+              </div>
+              <button type="button" className="pill-btn" onClick={() => setSelectedKey(null)}>
+                닫기
+              </button>
+            </div>
+
+            <div className="peak-stats-grid" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+              <div className="stat-tile">
+                <span className="stat-tile__label">독서 시간</span>
+                <span className="stat-tile__value">
+                  {formatDuration((editMinutes * 60 + editSeconds) * 1000)}
+                </span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">누적 적립</span>
+                <span className="stat-tile__value">{editEarned} P</span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">남은 잔액</span>
+                <span className="stat-tile__value" style={{ color: '#14966a' }}>
+                  {editEarned - editSpent} P
+                </span>
+              </div>
+            </div>
+
+            {/* Reading Time Adjustment */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span className="field-label">실제 독서 시간 수정</span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label="독서 분"
+                  className="text-input"
+                  style={{ width: 90 }}
+                  value={editMinutes}
+                  onChange={(e) => setEditMinutes(Math.max(0, Number(e.target.value)))}
+                />
+                <span>분</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  aria-label="독서 초"
+                  className="text-input"
+                  style={{ width: 90 }}
+                  value={editSeconds}
+                  onChange={(e) => setEditSeconds(Math.max(0, Math.min(59, Number(e.target.value))))}
+                />
+                <span>초</span>
+                <button type="button" className="pill-btn" onClick={() => setEditMinutes((m) => Math.max(0, m - 1))}>
+                  -1분
+                </button>
+                <button type="button" className="pill-btn" onClick={() => setEditMinutes((m) => m + 1)}>
+                  +1분
+                </button>
+                <button type="button" className="pill-btn" onClick={() => setEditMinutes((m) => m + 5)}>
+                  +5분
+                </button>
+              </div>
+            </div>
+
+            {/* Accumulated Points Adjustment */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span className="field-label">누적 적립 포인트 / 사용 포인트 수정</span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>적립</span>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label="누적 적립 포인트"
+                  className="text-input"
+                  style={{ width: 100 }}
+                  value={editEarned}
+                  onChange={(e) => setEditEarned(Math.max(0, Number(e.target.value)))}
+                />
+                <button type="button" className="pill-btn" onClick={() => setEditEarned((p) => Math.max(0, p - 10))}>
+                  -10P
+                </button>
+                <button type="button" className="pill-btn" onClick={() => setEditEarned((p) => p + 10)}>
+                  +10P
+                </button>
+                <span style={{ fontSize: '0.86rem', fontWeight: 700, marginLeft: 6 }}>사용</span>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label="사용 포인트"
+                  className="text-input"
+                  style={{ width: 95 }}
+                  value={editSpent}
+                  onChange={(e) => setEditSpent(Math.max(0, Number(e.target.value)))}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <button type="button" className="pill-btn pill-btn--danger" onClick={() => void handleDeleteSelectedStudent()}>
+                <Trash2 size={15} /> 학생 삭제
+              </button>
+              <button type="button" className="pill-btn pill-btn--primary" onClick={() => void handleSaveStudentChanges()}>
+                <Save size={15} /> 독서시간·포인트 저장
+              </button>
+            </div>
+
+            {studentMsg && (
+              <div className="notice-banner notice-banner--quiet">{studentMsg}</div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <History size={15} /> 키오스크 구매 · 차감 내역 ({selectedStudent.spendHistory.length}건)
+              </span>
+              {selectedStudent.spendHistory.length === 0 ? (
+                <div className="notice-banner notice-banner--quiet">아직 차감 내역이 없습니다.</div>
+              ) : (
+                <div className="spend-history-list">
+                  {selectedStudent.spendHistory.map((item) => (
+                    <div key={item.id} className="spend-history-item">
+                      <div>
+                        <strong style={{ color: '#ef4444' }}>-{item.amount} P</strong>{' '}
+                        <span style={{ color: 'var(--ink-muted)', fontSize: '0.84rem' }}>
+                          {item.itemsSummary}
+                        </span>
+                      </div>
+                      <span style={{ color: 'var(--ink-muted)', fontSize: '0.8rem', fontWeight: 600 }}>
+                        {new Date(item.spentAt).toLocaleTimeString('ko-KR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Student Modal */}
+      {showAddStudent && (
+        <div className="modal-backdrop" onClick={() => setShowAddStudent(false)}>
+          <form
+            className="modal-card"
+            style={{ maxWidth: 420 }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateStudent}
+          >
+            <h3 style={{ margin: 0 }}>새 학생 직접 추가</h3>
+            <input
+              type="text"
+              autoFocus
+              className="text-input"
+              placeholder="학생 이름 입력"
+              value={newStudentName}
+              onChange={(e) => setNewStudentName(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="pill-btn" onClick={() => setShowAddStudent(false)}>
+                취소
+              </button>
+              <button type="submit" className="pill-btn pill-btn--primary">
+                추가
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

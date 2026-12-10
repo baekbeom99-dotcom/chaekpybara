@@ -1,0 +1,70 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APP_SETTINGS, DEFAULT_KIOSK_PRODUCTS, type StudentRecord } from '../types/reading';
+import { AdminConsole } from './AdminConsole';
+
+afterEach(cleanup);
+
+describe('AdminConsole', () => {
+  it('displays student reading time and points, embeds kiosk checkout tab, and saves admin adjustments', async () => {
+    const student: StudentRecord = {
+      studentKey: '김하늘',
+      studentName: '김하늘',
+      earnedPoints: 30,
+      spentPoints: 10,
+      activeReadingSec: 180,
+      peakNoise: 28,
+      claimedSessions: {},
+      spendHistory: [
+        {
+          id: 'ORD-1',
+          amount: 10,
+          itemsSummary: '파스텔 연필 세트 x1',
+          items: [{ productId: 'prod-pencil', name: '파스텔 연필 세트', price: 10, qty: 1 }],
+          spentAt: '2026-12-09T11:10:00.000Z',
+        },
+      ],
+      updatedAt: '2026-12-09T11:10:00.000Z',
+    };
+
+    const onSaveStudent = vi.fn(async () => ({ ok: true }));
+
+    render(
+      <AdminConsole
+        settings={DEFAULT_APP_SETTINGS}
+        students={[student]}
+        catalog={structuredClone(DEFAULT_KIOSK_PRODUCTS)}
+        dataSource="local"
+        isRefreshing={false}
+        onRefreshStudents={async () => {}}
+        onRefreshCatalog={async () => {}}
+        onCatalogUpdated={() => {}}
+        onSaveStudent={onSaveStudent}
+        onDeleteStudent={async () => ({ ok: true })}
+        onSaveCatalog={async () => ({ ok: true })}
+        onSaveSettings={async () => {}}
+        onBackToStudent={() => {}}
+      />
+    );
+
+    expect(screen.getByText('김하늘')).toBeTruthy();
+    expect(screen.getAllByText('03:00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('20 P').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /김하늘/ }));
+    expect(screen.getByText(/파스텔 연필 세트 x1/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '+5분' }));
+    fireEvent.click(screen.getByRole('button', { name: '+10P' }));
+    fireEvent.click(screen.getByRole('button', { name: /독서시간·포인트 저장/ }));
+
+    await waitFor(() => expect(onSaveStudent).toHaveBeenCalledTimes(1));
+    const saved = (onSaveStudent.mock.calls[0] as unknown as [StudentRecord])[0];
+    expect(saved.activeReadingSec).toBe(480);
+    expect(saved.earnedPoints).toBe(40);
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getByRole('button', { name: /키오스크 결제/ }));
+    expect(screen.getByText('반짝 상점 메뉴판')).toBeTruthy();
+  });
+});
