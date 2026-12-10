@@ -55,7 +55,7 @@ interface AdminConsoleProps {
   onBackToStudent: () => void;
 }
 
-type AdminTab = 'STUDENTS' | 'KIOSK' | 'CATALOG' | 'FIREBASE';
+type AdminTab = 'STUDENTS' | 'KIOSK' | 'CATALOG' | 'SNAPSHOT' | 'FIREBASE';
 
 export function AdminConsole({
   settings,
@@ -311,6 +311,14 @@ export function AdminConsole({
           >
             <Store size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
             상품 관리
+          </button>
+          <button
+            type="button"
+            className={`teacher-tab ${tab === 'SNAPSHOT' ? 'teacher-tab--active' : ''}`}
+            onClick={() => setTab('SNAPSHOT')}
+          >
+            <Camera size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            Drive 스냅샷
           </button>
           <button
             type="button"
@@ -578,6 +586,99 @@ export function AdminConsole({
         </div>
       )}
 
+      {tab === 'SNAPSHOT' && (
+        <div className="center-stage" style={{ gridTemplateColumns: '0.95fr 1.05fr' }}>
+          <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Google Drive 스냅샷 자동 업로드</h3>
+              <p style={{ margin: '6px 0 0', fontSize: '0.9rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+                학생 카메라가 작동하는 동안 주기적으로 저용량 JPEG(`480×360`) 스냅샷을 촬영해 교사 Google Drive의 `독서행사_스냅샷` 폴더에 저장합니다.
+              </p>
+            </div>
+
+            <div className="stat-tile" style={{ gap: 12 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: '0.96rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={draft.snapshotEnabled}
+                  onChange={(e) => setDraft({ ...draft, snapshotEnabled: e.target.checked })}
+                />
+                독서 중 주기적 스냅샷 업로드 활성화
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="field-label">촬영 주기(초, 최소 15초)</span>
+                <input
+                  type="number"
+                  min={15}
+                  className="text-input"
+                  style={{ width: 110, padding: '8px 12px' }}
+                  value={draft.snapshotIntervalSec}
+                  onChange={(e) =>
+                    setDraft({ ...draft, snapshotIntervalSec: Math.max(15, Number(e.target.value) || 60) })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="drive-webhook-url">
+                Google Drive Apps Script 웹 앱 URL
+              </label>
+              <input
+                id="drive-webhook-url"
+                type="url"
+                className="text-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={draft.snapshotWebhookUrl}
+                onChange={(e) => setDraft({ ...draft, snapshotWebhookUrl: e.target.value })}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="pill-btn pill-btn--primary" onClick={() => void handleSaveAllSettings()}>
+                <Save size={15} /> 스냅샷 설정 저장
+              </button>
+              <button type="button" className="pill-btn" onClick={() => void handleTestSnapshotUpload()}>
+                <Send size={15} /> Drive 연결 테스트
+              </button>
+              {settingsSavedMsg && <span style={{ color: '#14966a', fontWeight: 700 }}>저장 완료!</span>}
+            </div>
+
+            {snapTestMsg && (
+              <div className={`notice-banner ${snapTestMsg.includes('성공') ? 'notice-banner--quiet' : 'notice-banner--warn'}`}>
+                {snapTestMsg}
+              </div>
+            )}
+          </section>
+
+          <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Google Apps Script 설치 코드</h3>
+              <button
+                type="button"
+                className="pill-btn pill-btn--pink"
+                onClick={() => {
+                  void navigator.clipboard.writeText(DRIVE_SNAPSHOT_SCRIPT_TEMPLATE);
+                  setCopiedDriveScript(true);
+                  window.setTimeout(() => setCopiedDriveScript(false), 2000);
+                }}
+              >
+                {copiedDriveScript ? <Check size={15} /> : <Copy size={15} />}
+                {copiedDriveScript ? '복사됨!' : 'Code.gs 복사'}
+              </button>
+            </div>
+
+            <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6, fontSize: '0.9rem', color: 'var(--ink-primary)' }}>
+              <li>Google Drive에서 <b>새로 만들기 → 더보기 → Google Apps Script</b>를 엽니다.</li>
+              <li>오른쪽 위 <b>[Code.gs 복사]</b> 버튼으로 아래 코드를 복사해 붙여넣고 저장합니다.</li>
+              <li><b>배포 → 새 배포 → 웹 앱</b> (액세스 권한: <b>모든 사용자</b>)으로 배포한 URL을 왼쪽 입력칸에 넣으세요.</li>
+            </ol>
+
+            <pre className="code-block" style={{ maxHeight: 320 }}>{DRIVE_SNAPSHOT_SCRIPT_TEMPLATE}</pre>
+          </section>
+        </div>
+      )}
+
       {tab === 'FIREBASE' && (
         <div className="center-stage" style={{ gridTemplateColumns: '1.25fr 0.75fr' }}>
           <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
@@ -701,78 +802,6 @@ export function AdminConsole({
                   <label className="field-label">QR 서명 비밀키</label>
                   <input className="text-input" value={draft.hmacSecret} onChange={(e) => setDraft({ ...draft, hmacSecret: e.target.value })} />
                 </div>
-              </div>
-            </details>
-
-            <details>
-              <summary style={{ fontSize: '0.86rem', fontWeight: 700, cursor: 'pointer', color: 'var(--ink-muted)' }}>
-                <Camera size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                학생 카메라 스냅샷 → Google Drive 자동 업로드 설정
-              </summary>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={draft.snapshotEnabled}
-                      onChange={(e) => setDraft({ ...draft, snapshotEnabled: e.target.checked })}
-                    />
-                    독서 중 주기적 스냅샷 업로드 활성화
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="field-label">촬영 주기(초)</span>
-                    <input
-                      type="number"
-                      min={15}
-                      className="text-input"
-                      style={{ width: 90, padding: '8px 10px' }}
-                      value={draft.snapshotIntervalSec}
-                      onChange={(e) =>
-                        setDraft({ ...draft, snapshotIntervalSec: Math.max(15, Number(e.target.value) || 60) })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="field-group">
-                  <label className="field-label">Google Drive Apps Script 웹 앱 URL</label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      type="url"
-                      className="text-input"
-                      placeholder="https://script.google.com/macros/s/.../exec"
-                      value={draft.snapshotWebhookUrl}
-                      onChange={(e) => setDraft({ ...draft, snapshotWebhookUrl: e.target.value })}
-                    />
-                    <button type="button" className="pill-btn" onClick={() => void handleTestSnapshotUpload()}>
-                      <Send size={14} /> 테스트
-                    </button>
-                  </div>
-                </div>
-
-                {snapTestMsg && (
-                  <div className={`notice-banner ${snapTestMsg.includes('성공') ? 'notice-banner--quiet' : 'notice-banner--warn'}`}>
-                    {snapTestMsg}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span className="field-label">Drive 저장용 Apps Script 코드 (모든 사용자 배포)</span>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(DRIVE_SNAPSHOT_SCRIPT_TEMPLATE);
-                      setCopiedDriveScript(true);
-                      window.setTimeout(() => setCopiedDriveScript(false), 2000);
-                    }}
-                  >
-                    {copiedDriveScript ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedDriveScript ? '복사됨!' : 'Code.gs 복사'}
-                  </button>
-                </div>
-                <pre className="code-block" style={{ maxHeight: 150 }}>{DRIVE_SNAPSHOT_SCRIPT_TEMPLATE}</pre>
               </div>
             </details>
           </section>

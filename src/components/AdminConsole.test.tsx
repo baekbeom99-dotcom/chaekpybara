@@ -66,5 +66,8 @@ describe('AdminConsole', () => {
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: /키오스크 결제/ }));
     expect(screen.getByText('반짝 상점 메뉴판')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Drive 스냅샷/ }));
+    expect(screen.getByRole('button', { name: /Code\.gs 복사/ })).toBeTruthy();
   });
 });
