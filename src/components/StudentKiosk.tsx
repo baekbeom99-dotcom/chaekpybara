@@ -193,6 +193,21 @@ export function StudentKiosk({
     };
   }, [enqueueAndFlush, session?.sessionId, session?.status, settings.checkpointIntervalSec]);
 
+  // Auto-flush any offline-queued checkpoints on startup and when network reconnects
+  useEffect(() => {
+    if (!hasFirebase) return;
+    if (queueRef.current.length > 0) {
+      void flushPendingSync();
+    }
+    const onOnline = () => {
+      if (queueRef.current.length > 0) {
+        void flushPendingSync();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flushPendingSync, hasFirebase]);
+
   // Periodic lightweight camera snapshot -> Google Drive upload (when enabled in Admin)
   useEffect(() => {
     if (
