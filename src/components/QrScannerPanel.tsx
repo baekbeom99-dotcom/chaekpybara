@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Camera, CameraOff } from 'lucide-react';
+import { captureVideoSnapshotBase64 } from '../services/driveSnapshotClient';
 
 interface QrScannerPanelProps {
-  onDecoded: (text: string) => void;
+  onDecoded: (text: string, snapshotBase64?: string | null) => void;
   title?: string;
   placeholder?: string;
+  autoStart?: boolean;
 }
 
 export function QrScannerPanel({
   onDecoded,
   title = 'QR 코드 스캔',
   placeholder = '카메라가 없을 경우 영수증/설정 JSON 코드를 여기에 붙여넣고 확인을 누르세요.',
+  autoStart = false,
 }: QrScannerPanelProps) {
   const reactId = useId().replace(/:/g, '');
   const elementId = `qr-reader-${reactId}`;
@@ -45,32 +48,48 @@ export function QrScannerPanel({
     try {
       const scanner = new Html5Qrcode(elementId);
       scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          onDecodedRef.current(decodedText);
-        },
-        () => {
-          // Per-frame decode misses are normal
-        }
-      );
+
+      const handleSuccess = (decodedText: string) => {
+        const videoEl = document.getElementById(elementId)?.querySelector('video') ?? null;
+        const snapshot = captureVideoSnapshotBase64(videoEl, 480, 360, 0.6);
+        onDecodedRef.current(decodedText, snapshot);
+      };
+
+      try {
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          handleSuccess,
+          () => {}
+        );
+      } catch {
+        // Fallback to front camera on kiosk tablets without rear camera
+        await scanner.start(
+          { facingMode: 'user' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          handleSuccess,
+          () => {}
+        );
+      }
       setScanning(true);
     } catch (err) {
       setScanning(false);
       setError(
         err instanceof Error
           ? `카메라 스캐너 시작 실패: ${err.message}`
-          : '카메라 권한이 없거나 후면/전면 카메라를 열 수 없습니다.'
+          : '카메라 권한이 없거나 카메라를 열 수 없습니다.'
       );
     }
   };
 
   useEffect(() => {
+    if (autoStart && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)) {
+      void startScanner();
+    }
     return () => {
       void stopScanner();
     };
-  }, []);
+  }, [autoStart]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -116,7 +135,7 @@ export function QrScannerPanel({
           style={{ whiteSpace: 'nowrap' }}
           onClick={() => {
             if (manualText.trim()) {
-              onDecoded(manualText.trim());
+              onDecoded(manualText.trim(), null);
               setManualText('');
             }
           }}

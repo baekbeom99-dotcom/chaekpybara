@@ -3,6 +3,7 @@ import {
   BookOpen,
   Camera,
   CloudUpload,
+  Download,
   Lock,
   Mic,
   ShieldCheck,
@@ -20,7 +21,7 @@ import { useFaceReadingDetector } from '../hooks/useFaceReadingDetector';
 import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebaseClient';
-import { uploadSnapshotToDrive } from '../services/driveSnapshotClient';
+import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import { saveActiveSession, saveSyncQueue } from '../services/storage';
 import type {
   AppSettings,
@@ -39,6 +40,8 @@ interface StudentKioskProps {
   settings: AppSettings;
   initialSession: ReadingSession | null;
   initialQueue: CheckpointPayload[];
+  showInstallButton?: boolean;
+  onInstallApp?: () => void;
   onOpenAdminMode: () => void;
 }
 
@@ -46,14 +49,20 @@ export function StudentKiosk({
   settings,
   initialSession,
   initialQueue,
+  showInstallButton = false,
+  onInstallApp,
   onOpenAdminMode,
 }: StudentKioskProps) {
   const [studentName, setStudentName] = useState('');
   const [session, setSession] = useState<ReadingSession | null>(
-    initialSession && initialSession.status === 'FINISHED' ? initialSession : null
+    initialSession && (initialSession.status === 'FINISHED' || initialSession.status === 'NOISE_EXIT')
+      ? initialSession
+      : null
   );
   const [recoverableSession, setRecoverableSession] = useState<ReadingSession | null>(
-    initialSession && initialSession.status !== 'FINISHED' ? initialSession : null
+    initialSession && initialSession.status !== 'FINISHED' && initialSession.status !== 'NOISE_EXIT'
+      ? initialSession
+      : null
   );
   const [syncQueue, setSyncQueue] = useState<CheckpointPayload[]>(initialQueue);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
@@ -162,9 +171,32 @@ export function StudentKiosk({
       if (next.status === 'NOISE_EXIT') {
         void saveActiveSession(next);
         void enqueueAndFlush(next);
+        if (settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()) {
+          const snap = faceDetector.captureSnapshot();
+          if (snap) {
+            const nowIso = new Date().toISOString();
+            void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+              eventId: settings.eventId,
+              studentName: next.studentName,
+              sessionId: next.sessionId,
+              status: 'NOISE_EXIT',
+              capturedAt: nowIso,
+              imageBase64: snap,
+              fileName: buildSnapshotFilename(`${next.studentName}_소음퇴장`, nowIso),
+            });
+          }
+        }
       }
     }
-  }, [enqueueAndFlush, noiseMonitor.isMonitoring, noiseMonitor.noise]);
+  }, [
+    enqueueAndFlush,
+    faceDetector,
+    noiseMonitor.isMonitoring,
+    noiseMonitor.noise,
+    settings.eventId,
+    settings.snapshotEnabled,
+    settings.snapshotWebhookUrl,
+  ]);
 
   // Local IndexedDB auto-save every 1s & minimal-traffic Firebase checkpoint (only if reading seconds grew!)
   useEffect(() => {
@@ -325,6 +357,10 @@ export function StudentKiosk({
     const updated = resolveNoiseExit(sessionRef.current, action, nowIso);
 
     if (action === 'RESUME') {
+      if (!faceDetector.isReady || !noiseMonitor.isMonitoring) {
+        await handleStartReading(updated);
+        return;
+      }
       noiseMonitor.resetExitHold();
       prevNoiseSeverityRef.current = 'QUIET';
       setSession(updated);
@@ -368,6 +404,8 @@ export function StudentKiosk({
       {showOpening && !session && !recoverableSession ? (
         <OpeningSplash
           eventTitle={settings.eventTitle}
+          showInstallButton={showInstallButton}
+          onInstallApp={onInstallApp}
           onEnterStudentSetup={() => setShowOpening(false)}
           onOpenAdminPin={() => setShowPinModal(true)}
         />
@@ -393,9 +431,16 @@ export function StudentKiosk({
                 </span>
               )}
               {!session && (
-                <button type="button" className="pill-btn" onClick={() => setShowOpening(true)}>
-                  포스터 보기
-                </button>
+                <>
+                  {showInstallButton && onInstallApp && (
+                    <button type="button" className="pill-btn pill-btn--pink" onClick={onInstallApp}>
+                      <Download size={15} /> 앱 설치
+                    </button>
+                  )}
+                  <button type="button" className="pill-btn" onClick={() => setShowOpening(true)}>
+                    포스터 보기
+                  </button>
+                </>
               )}
               <button type="button" className="pill-btn" onClick={() => setShowPinModal(true)}>
                 <Lock size={15} /> 관리자 모드

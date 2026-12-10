@@ -4,8 +4,11 @@ import { evaluateHeadPose } from '../core/headPose';
 import { captureVideoSnapshotBase64 } from '../services/driveSnapshotClient';
 import type { AppSettings, HeadPoseResult } from '../types/reading';
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
-const MODEL_URL =
+const BASE = import.meta.env.BASE_URL;
+const LOCAL_WASM_URL = `${BASE}mediapipe/wasm`;
+const LOCAL_MODEL_URL = `${BASE}mediapipe/face_landmarker.task`;
+const CDN_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
+const CDN_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 const INITIAL_POSE: HeadPoseResult = {
@@ -52,25 +55,33 @@ export function useFaceReadingDetector(
   const ensureLandmarker = useCallback(async (): Promise<FaceLandmarker> => {
     if (landmarkerRef.current) return landmarkerRef.current;
 
-    const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+    const createWithSource = async (wasmUrl: string, modelUrl: string) => {
+      const vision = await FilesetResolver.forVisionTasks(wasmUrl);
+      try {
+        return await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numFaces: 1,
+          outputFacialTransformationMatrixes: true,
+        });
+      } catch {
+        return await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numFaces: 1,
+          outputFacialTransformationMatrixes: true,
+        });
+      }
+    };
+
     try {
-      const gpuLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFacialTransformationMatrixes: true,
-      });
-      landmarkerRef.current = gpuLandmarker;
-      return gpuLandmarker;
+      const localLandmarker = await createWithSource(LOCAL_WASM_URL, LOCAL_MODEL_URL);
+      landmarkerRef.current = localLandmarker;
+      return localLandmarker;
     } catch {
-      const cpuLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFacialTransformationMatrixes: true,
-      });
-      landmarkerRef.current = cpuLandmarker;
-      return cpuLandmarker;
+      const cdnLandmarker = await createWithSource(CDN_WASM_URL, CDN_MODEL_URL);
+      landmarkerRef.current = cdnLandmarker;
+      return cdnLandmarker;
     }
   }, []);
 

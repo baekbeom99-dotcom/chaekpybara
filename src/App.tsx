@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdminConsole } from './components/AdminConsole';
 import { LandscapeGuard } from './components/LandscapeGuard';
 import { StudentKiosk } from './components/StudentKiosk';
+import { usePwaManager } from './hooks/usePwaManager';
 import {
   deleteStudentAdmin,
   fetchAllStudents,
@@ -38,6 +39,8 @@ export function App() {
   const [dataSource, setDataSource] = useState<'firebase' | 'local'>('local');
   const [catalog, setCatalog] = useState<KioskProduct[]>(DEFAULT_KIOSK_PRODUCTS);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const pwa = usePwaManager();
 
   useEffect(() => {
     void (async () => {
@@ -140,6 +143,8 @@ export function App() {
           settings={settings}
           initialSession={initialSession}
           initialQueue={initialQueue}
+          showInstallButton={pwa.showInstallButton}
+          onInstallApp={() => void pwa.installApp()}
           onOpenAdminMode={openAdminMode}
         />
       ) : (
@@ -158,6 +163,30 @@ export function App() {
           onSaveSettings={handleUpdateSettings}
           onBackToStudent={() => setMode('STUDENT')}
         />
+      )}
+
+      {pwa.showIosGuide && (
+        <div className="modal-backdrop" onClick={pwa.closeIosGuide}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0, fontSize: '1.3rem' }}>태블릿 홈 화면에 앱 설치하기 (PWA)</h3>
+            <p style={{ margin: 0, color: 'var(--ink-muted)', lineHeight: 1.6, fontSize: '0.94rem' }}>
+              현재 브라우저에서 자동 설치 창이 지원되지 않거나 이미 설치 대기 중입니다. 아래 순서로 추가하면 전체화면 앱처럼 실행됩니다:
+            </p>
+            <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7, fontSize: '0.94rem' }}>
+              <li>
+                <b>아이패드(Safari):</b> 상단 공유 버튼(<code>□↑</code>) → <b>홈 화면에 추가</b>
+              </li>
+              <li>
+                <b>안드로이드(Chrome):</b> 우측 상단 메뉴(<code>⋮</code>) → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>
+              </li>
+            </ol>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" className="pill-btn pill-btn--primary" onClick={pwa.closeIosGuide}>
+                확인
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

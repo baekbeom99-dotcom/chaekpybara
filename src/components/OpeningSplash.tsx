@@ -1,13 +1,17 @@
-import { BookOpen, Lock, Play, Sparkles } from 'lucide-react';
+import { BookOpen, Download, Lock, Play, Sparkles } from 'lucide-react';
 
 interface OpeningSplashProps {
   eventTitle: string;
+  showInstallButton?: boolean;
+  onInstallApp?: () => void;
   onEnterStudentSetup: () => void;
   onOpenAdminPin: () => void;
 }
 
 export function OpeningSplash({
   eventTitle,
+  showInstallButton = false,
+  onInstallApp,
   onEnterStudentSetup,
   onOpenAdminPin,
 }: OpeningSplashProps) {
@@ -20,6 +24,11 @@ export function OpeningSplash({
         </div>
 
         <div className="header-actions">
+          {showInstallButton && onInstallApp && (
+            <button type="button" className="pill-btn pill-btn--pink" onClick={onInstallApp}>
+              <Download size={15} /> 앱 설치 (PWA)
+            </button>
+          )}
           <button type="button" className="pill-btn" onClick={onOpenAdminPin}>
             <Lock size={15} /> 관리자 모드
           </button>

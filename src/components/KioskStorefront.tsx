@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { verifySignedQrReceipt } from '../core/qrReceipt';
+import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import { checkoutKioskCartWithQr } from '../services/firebaseClient';
 import type { AppSettings, CartItem, KioskProduct } from '../types/reading';
 import { ReadingMascot } from './CuteMascots';
@@ -98,7 +99,7 @@ export function KioskStorefront({
     setCart((prev) => prev.filter((item) => item.productId !== productId));
   };
 
-  const handleQrCheckout = async (raw: string) => {
+  const handleQrCheckout = async (raw: string, snapshotBase64?: string | null) => {
     if (isProcessing) return;
     setCheckoutError(null);
     setIsProcessing(true);
@@ -122,6 +123,19 @@ export function KioskStorefront({
         setCheckoutError(result.reason);
         setIsProcessing(false);
         return;
+      }
+
+      if (snapshotBase64 && settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()) {
+        const nowIso = new Date().toISOString();
+        void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+          eventId: settings.eventId,
+          studentName: result.student.studentName,
+          sessionId: verified.receipt.sid,
+          status: 'FINISHED',
+          capturedAt: nowIso,
+          imageBase64: snapshotBase64,
+          fileName: buildSnapshotFilename(`${result.student.studentName}_결제`, nowIso),
+        });
       }
 
       onCatalogUpdated(result.catalog);
@@ -341,8 +355,9 @@ export function KioskStorefront({
             </div>
 
             <QrScannerPanel
+              autoStart
               title="클라이언트 QR 인식"
-              onDecoded={(text) => void handleQrCheckout(text)}
+              onDecoded={(text, snapshot) => void handleQrCheckout(text, snapshot)}
             />
 
             {isProcessing && (
