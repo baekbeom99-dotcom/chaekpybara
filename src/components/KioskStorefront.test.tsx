@@ -20,12 +20,13 @@ describe('KioskStorefront', () => {
     session = tickReadingMotion(session, true, 120_000, '2026-12-09T11:02:00.000Z', DEFAULT_APP_SETTINGS);
     session = finishSession(session, '2026-12-09T11:02:01.000Z'); // 20P
 
-    const signed = await createSignedQrReceipt(session, DEFAULT_APP_SETTINGS.hmacSecret);
+    const localSettings = { ...DEFAULT_APP_SETTINGS, firebaseConfig: null };
+    const signed = await createSignedQrReceipt(session, localSettings.hmacSecret);
     const onCatalogUpdated = vi.fn();
 
     render(
       <KioskStorefront
-        settings={DEFAULT_APP_SETTINGS}
+        settings={localSettings}
         catalog={structuredClone(DEFAULT_KIOSK_PRODUCTS)}
         isRefreshing={false}
         onRefreshCatalog={async () => {}}

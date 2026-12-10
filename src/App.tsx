@@ -140,7 +140,6 @@ export function App() {
           settings={settings}
           initialSession={initialSession}
           initialQueue={initialQueue}
-          onUpdateSettings={handleUpdateSettings}
           onOpenAdminMode={openAdminMode}
         />
       ) : (

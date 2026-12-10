@@ -49,7 +49,11 @@ export async function loadSettings(): Promise<AppSettings> {
   const saved = db
     ? ((await db.get(STORE_KV, KEY_SETTINGS)) as Partial<AppSettings> | undefined)
     : (memoryKv.get(KEY_SETTINGS) as Partial<AppSettings> | undefined);
-  return { ...DEFAULT_APP_SETTINGS, ...(saved ?? {}) };
+  return {
+    ...DEFAULT_APP_SETTINGS,
+    ...(saved ?? {}),
+    firebaseConfig: saved?.firebaseConfig ?? DEFAULT_APP_SETTINGS.firebaseConfig,
+  };
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

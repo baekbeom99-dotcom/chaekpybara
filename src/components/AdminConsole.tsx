@@ -808,19 +808,19 @@ export function AdminConsole({
 
           <section className="panel-card" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
             <QrCode size={26} color="#f06595" />
-            <h3 style={{ margin: 0 }}>다른 태블릿 일괄 설정 QR</h3>
-            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
-              학생/키오스크 태블릿 초기 화면의 <b>[설정 QR]</b> 버튼으로 찍으면 Firebase 키와 행사 설정이 한 번에 복사됩니다.
+            <h3 style={{ margin: 0 }}>Firebase 자동 연결 상태</h3>
+            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+              모든 학생 클라이언트는 별도의 연결 절차 없이 기본 Firebase(<b>{draft.firebaseConfig?.projectId || '미설정'}</b>)에 자동으로 연결됩니다.
             </p>
             {configQrUrl && (
               <img
                 src={configQrUrl}
                 alt="Firebase 설정 공유 QR"
-                style={{ width: 205, height: 205, borderRadius: 16, boxShadow: 'var(--neu-raised-sm)' }}
+                style={{ width: 195, height: 195, borderRadius: 16, boxShadow: 'var(--neu-raised-sm)' }}
               />
             )}
             <span className="cute-badge-chip">
-              {isValidFirebaseConfig(draft.firebaseConfig) ? 'Firebase 설정 포함됨' : '로컬 설정 공유'}
+              {isValidFirebaseConfig(draft.firebaseConfig) ? `자동 연결됨 (${draft.firebaseConfig?.projectId})` : '로컬 모드'}
             </span>
           </section>
         </div>

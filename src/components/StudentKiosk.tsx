@@ -5,11 +5,9 @@ import {
   CloudUpload,
   Lock,
   Mic,
-  QrCode,
   ShieldCheck,
   VolumeX,
 } from 'lucide-react';
-import { decodeSharedConfig } from '../core/configQr';
 import {
   applyNoiseEvaluation,
   createReadingSession,
@@ -34,7 +32,6 @@ import type {
 import { ReadingMascot } from './CuteMascots';
 import { NoiseExitModal } from './NoiseExitModal';
 import { OpeningSplash } from './OpeningSplash';
-import { QrScannerPanel } from './QrScannerPanel';
 import { ReadingStage } from './ReadingStage';
 import { ReceiptScreen } from './ReceiptScreen';
 
@@ -42,7 +39,6 @@ interface StudentKioskProps {
   settings: AppSettings;
   initialSession: ReadingSession | null;
   initialQueue: CheckpointPayload[];
-  onUpdateSettings: (next: AppSettings) => Promise<void>;
   onOpenAdminMode: () => void;
 }
 
@@ -50,7 +46,6 @@ export function StudentKiosk({
   settings,
   initialSession,
   initialQueue,
-  onUpdateSettings,
   onOpenAdminMode,
 }: StudentKioskProps) {
   const [studentName, setStudentName] = useState('');
@@ -63,7 +58,6 @@ export function StudentKiosk({
   const [syncQueue, setSyncQueue] = useState<CheckpointPayload[]>(initialQueue);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
-  const [showConfigQrModal, setShowConfigQrModal] = useState(false);
   const [showOpening, setShowOpening] = useState(!initialSession);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -339,21 +333,6 @@ export function StudentKiosk({
     await saveActiveSession(null);
   };
 
-  const handleConfigQrDecoded = async (raw: string) => {
-    const decoded = decodeSharedConfig(raw);
-    if (!decoded) {
-      setStartError('올바른 관리자 설정 공유 QR 코드가 아닙니다.');
-      return;
-    }
-    const nextSettings: AppSettings = {
-      ...settings,
-      ...decoded,
-    };
-    await onUpdateSettings(nextSettings);
-    setShowConfigQrModal(false);
-    setStartError(null);
-  };
-
   const handleAdminPinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (pinInput.trim() === settings.teacherPin) {
@@ -399,14 +378,9 @@ export function StudentKiosk({
                 </span>
               )}
               {!session && (
-                <>
-                  <button type="button" className="pill-btn" onClick={() => setShowOpening(true)}>
-                    포스터 보기
-                  </button>
-                  <button type="button" className="pill-btn" onClick={() => setShowConfigQrModal(true)}>
-                    <QrCode size={15} /> 설정 QR
-                  </button>
-                </>
+                <button type="button" className="pill-btn" onClick={() => setShowOpening(true)}>
+                  포스터 보기
+                </button>
               )}
               <button type="button" className="pill-btn" onClick={() => setShowPinModal(true)}>
                 <Lock size={15} /> 관리자 모드
@@ -585,23 +559,6 @@ export function StudentKiosk({
         </div>
       )}
 
-        </div>
-      )}
-
-      {showConfigQrModal && (
-        <div className="modal-backdrop" onClick={() => setShowConfigQrModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0 }}>관리자 설정 공유 QR 불러오기</h3>
-              <button type="button" className="pill-btn" onClick={() => setShowConfigQrModal(false)}>
-                닫기
-              </button>
-            </div>
-            <QrScannerPanel
-              title="관리자 모드의 [태블릿 일괄 설정 QR]을 스캔하세요"
-              onDecoded={(text) => void handleConfigQrDecoded(text)}
-            />
-          </div>
         </div>
       )}
 
