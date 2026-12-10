@@ -64,10 +64,10 @@ describe('ReadingStage & NoiseExitModal', () => {
     };
 
     const onResolve = vi.fn();
-    render(<NoiseExitModal session={exitSession} teacherPin="1234" onResolve={onResolve} />);
+    render(<NoiseExitModal session={exitSession} teacherPin="7414" onResolve={onResolve} />);
 
     expect(screen.getByText('88 / 100')).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText(/교사 PIN/), { target: { value: '1234' } });
+    fireEvent.change(screen.getByPlaceholderText(/PIN 입력/), { target: { value: '7414' } });
     fireEvent.click(screen.getByRole('button', { name: /직원 확인/ }));
 
     fireEvent.click(screen.getByRole('button', { name: /포인트 유지·퇴장 정산/ }));

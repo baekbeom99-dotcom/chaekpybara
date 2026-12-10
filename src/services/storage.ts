@@ -53,6 +53,10 @@ export async function loadSettings(): Promise<AppSettings> {
     ...DEFAULT_APP_SETTINGS,
     ...(saved ?? {}),
     firebaseConfig: saved?.firebaseConfig ?? DEFAULT_APP_SETTINGS.firebaseConfig,
+    teacherPin:
+      !saved?.teacherPin || saved.teacherPin === '1234'
+        ? DEFAULT_APP_SETTINGS.teacherPin
+        : saved.teacherPin,
   };
 }
 

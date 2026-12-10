@@ -591,7 +591,7 @@ export function StudentKiosk({
               inputMode="numeric"
               autoFocus
               className="text-input"
-              placeholder="관리자 PIN 입력 (기본 1234)"
+              placeholder="관리자 PIN 입력"
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
             />

@@ -83,7 +83,7 @@ export function NoiseExitModal({ session, teacherPin, onResolve }: NoiseExitModa
                 type="password"
                 inputMode="numeric"
                 className="text-input"
-                placeholder="교사 PIN 입력 (기본 1234)"
+                placeholder="현장 직원 PIN 입력"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
               />

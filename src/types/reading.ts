@@ -70,7 +70,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     appId: '1:333897151746:web:03157d68f2b057ca9b3e1b',
   },
   hmacSecret: 'BOOK-FESTIVAL-2026-KEY',
-  teacherPin: '1234',
+  teacherPin: '7414',
   eventTitle: '2026 독서의 달 · 책피바라',
 };
 
