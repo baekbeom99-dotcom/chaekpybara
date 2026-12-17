@@ -598,6 +598,39 @@ button {
   box-shadow: inset 3px 3px 7px #bccad8, inset -3px -3px 7px #ffffff, 0 0 0 3px rgba(240, 101, 149, 0.25);
 }
 
+.quick-names-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.quick-names-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-name-btn {
+  padding: 7px 14px;
+  font-size: 0.88rem;
+  background: var(--accent-reading-soft);
+  color: #0e6f4e;
+}
+
+.schedule-window-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.schedule-window-row .text-input {
+  width: auto;
+  min-width: 120px;
+  padding: 8px 12px;
+}
+
 .primary-cta {
   width: 100%;
   padding: 17px 22px;

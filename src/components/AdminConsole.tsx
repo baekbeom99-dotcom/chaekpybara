@@ -718,6 +718,84 @@ export function AdminConsole({
       {tab === 'FIREBASE' && (
         <div className="center-stage">
           <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
+            <div className="stat-tile" style={{ gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.15rem' }}>포인트 적립 허용 시간 설정</h3>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    설정한 시간 외에는 관리자 비밀번호를 입력해야 학생 화면 접속이 가능합니다.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      allowedReadingWindows: [
+                        ...draft.allowedReadingWindows,
+                        { start: '14:00', end: '15:00' },
+                      ],
+                    })
+                  }
+                >
+                  <Plus size={14} /> 시간 구간 추가
+                </button>
+              </div>
+
+              {draft.allowedReadingWindows.length === 0 ? (
+                <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
+                  등록된 시간 제한이 없습니다 (상시 적립 허용).
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {draft.allowedReadingWindows.map((win, idx) => (
+                    <div key={idx} className="schedule-window-row">
+                      <span className="field-label" style={{ minWidth: 52 }}>
+                        구간 {idx + 1}
+                      </span>
+                      <input
+                        type="time"
+                        aria-label={`허용 시간 ${idx + 1} 시작`}
+                        className="text-input"
+                        value={win.start}
+                        onChange={(e) => {
+                          const next = [...draft.allowedReadingWindows];
+                          next[idx] = { ...win, start: e.target.value };
+                          setDraft({ ...draft, allowedReadingWindows: next });
+                        }}
+                      />
+                      <span style={{ fontWeight: 700 }}>~</span>
+                      <input
+                        type="time"
+                        aria-label={`허용 시간 ${idx + 1} 종료`}
+                        className="text-input"
+                        value={win.end}
+                        onChange={(e) => {
+                          const next = [...draft.allowedReadingWindows];
+                          next[idx] = { ...win, end: e.target.value };
+                          setDraft({ ...draft, allowedReadingWindows: next });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        aria-label={`허용 시간 ${idx + 1} 삭제`}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            allowedReadingWindows: draft.allowedReadingWindows.filter((_, i) => i !== idx),
+                          })
+                        }
+                      >
+                        <Trash2 size={14} color="#ef4444" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <h3 style={{ margin: 0 }}>Firebase Firestore 연결 & 행사 설정</h3>
             <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
               Firebase 콘솔 → 프로젝트 설정 → 웹 앱 추가에서 받은 <code>firebaseConfig</code> 코드 전체를 아래에 붙여넣으면 자동 입력됩니다. (상시 리스너 없이 종료·결제·긴 주기 체크포인트 시에만 최소 전송합니다)

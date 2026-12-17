@@ -20,6 +20,7 @@ const KEY_SETTINGS = 'settings';
 const KEY_ACTIVE_SESSION = 'active_session';
 const KEY_SYNC_QUEUE = 'sync_queue';
 const KEY_CATALOG = 'kiosk_catalog';
+const KEY_RECENT_NAMES = 'recent_student_names';
 
 // In-memory fallback for environments without IndexedDB (e.g. jsdom tests / private mode)
 const memoryKv = new Map<string, unknown>();
@@ -66,6 +67,10 @@ export async function loadSettings(): Promise<AppSettings> {
       needsV2Upgrade && (!saved?.awayGraceMs || saved.awayGraceMs === 1500)
         ? DEFAULT_APP_SETTINGS.awayGraceMs
         : (saved?.awayGraceMs ?? DEFAULT_APP_SETTINGS.awayGraceMs),
+    allowedReadingWindows:
+      Array.isArray(saved?.allowedReadingWindows) && (saved?.settingsSchemaVersion ?? 0) >= 3
+        ? saved.allowedReadingWindows
+        : structuredClone(DEFAULT_APP_SETTINGS.allowedReadingWindows),
     settingsSchemaVersion: DEFAULT_APP_SETTINGS.settingsSchemaVersion,
     firebaseConfig: saved?.firebaseConfig ?? DEFAULT_APP_SETTINGS.firebaseConfig,
     teacherPin:
@@ -176,4 +181,26 @@ export async function saveLocalCatalog(items: KioskProduct[]): Promise<void> {
   } else {
     memoryKv.set(KEY_CATALOG, items);
   }
+}
+
+export async function loadRecentStudentNames(): Promise<string[]> {
+  const db = await getDb();
+  const names = db
+    ? ((await db.get(STORE_KV, KEY_RECENT_NAMES)) as string[] | undefined)
+    : (memoryKv.get(KEY_RECENT_NAMES) as string[] | undefined);
+  return Array.isArray(names) ? names.filter((n) => typeof n === 'string' && n.trim().length > 0) : [];
+}
+
+export async function recordRecentStudentName(rawName: string): Promise<string[]> {
+  const trimmed = rawName.trim();
+  if (!trimmed) return loadRecentStudentNames();
+  const existing = await loadRecentStudentNames();
+  const next = [trimmed, ...existing.filter((n) => n !== trimmed)].slice(0, 16);
+  const db = await getDb();
+  if (db) {
+    await db.put(STORE_KV, next, KEY_RECENT_NAMES);
+  } else {
+    memoryKv.set(KEY_RECENT_NAMES, next);
+  }
+  return next;
 }

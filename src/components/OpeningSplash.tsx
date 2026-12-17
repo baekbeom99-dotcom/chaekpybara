@@ -1,7 +1,10 @@
 import { BookOpen, Download, Lock, Play, Sparkles } from 'lucide-react';
+import { formatReadingWindowsSummary } from '../core/readingSchedule';
+import type { ReadingTimeWindow } from '../types/reading';
 
 interface OpeningSplashProps {
   eventTitle: string;
+  allowedReadingWindows?: readonly ReadingTimeWindow[];
   showInstallButton?: boolean;
   onInstallApp?: () => void;
   onEnterStudentSetup: () => void;
@@ -10,11 +13,13 @@ interface OpeningSplashProps {
 
 export function OpeningSplash({
   eventTitle,
+  allowedReadingWindows = [],
   showInstallButton = false,
   onInstallApp,
   onEnterStudentSetup,
   onOpenAdminPin,
 }: OpeningSplashProps) {
+  const windowSummary = formatReadingWindowsSummary(allowedReadingWindows);
   return (
     <div className="kiosk-shell">
       <header className="kiosk-header">
@@ -65,6 +70,9 @@ export function OpeningSplash({
             </div>
             <div className="notice-banner notice-banner--quiet">
               <span>📖 자리 이탈 시 화면 테두리가 붉어지며 시간 정지</span>
+            </div>
+            <div className="notice-banner notice-banner--quiet">
+              <span>🕒 포인트 적립 시간: {windowSummary}</span>
             </div>
             <div className="notice-banner notice-banner--quiet">
               <span>🎁 적립 포인트는 키오스크 선물 교환에 바로 사용</span>

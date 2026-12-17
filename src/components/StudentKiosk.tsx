@@ -5,6 +5,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  formatReadingWindowsSummary,
+  isWithinReadingWindows,
+} from '../core/readingSchedule';
+import {
   applyNoiseEvaluation,
   createReadingSession,
   finishSession,
@@ -16,7 +20,12 @@ import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebaseClient';
 import { uploadSnapshotToDrive } from '../services/driveSnapshotClient';
-import { saveActiveSession, saveSyncQueue } from '../services/storage';
+import {
+  loadRecentStudentNames,
+  recordRecentStudentName,
+  saveActiveSession,
+  saveSyncQueue,
+} from '../services/storage';
 import type {
   AppSettings,
   CheckpointPayload,
@@ -59,8 +68,17 @@ export function StudentKiosk({
   const [startError, setStartError] = useState<string | null>(null);
   const [showOpening, setShowOpening] = useState(!initialSession);
   const [showPinModal, setShowPinModal] = useState(false);
+  const [pinPurpose, setPinPurpose] = useState<'ADMIN_MODE' | 'TIME_OVERRIDE'>('ADMIN_MODE');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+  const [recentNames, setRecentNames] = useState<string[]>([]);
+  const [timeOverrideUnlocked, setTimeOverrideUnlocked] = useState(false);
+  const [pendingTimeAction, setPendingTimeAction] = useState<
+    | { type: 'SETUP' }
+    | { type: 'START'; resumeFrom?: ReadingSession; quickName?: string }
+    | null
+  >(null);
+  const [schedulePausedReason, setSchedulePausedReason] = useState<string | null>(null);
 
   const faceDetector = useFaceReadingDetector(settings);
   const noiseMonitor = useNoiseMonitor(settings);
@@ -111,6 +129,10 @@ export function StudentKiosk({
     [flushPendingSync]
   );
 
+  useEffect(() => {
+    void loadRecentStudentNames().then(setRecentNames);
+  }, []);
+
   // Motion & reading timer loop (runs every 200ms during active session)
   useEffect(() => {
     if (!session || (session.status !== 'READING' && session.status !== 'PAUSED_AWAY')) {
@@ -123,6 +145,18 @@ export function StudentKiosk({
       const dt = now - lastTick;
       lastTick = now;
 
+      const allowedNow =
+        timeOverrideUnlocked ||
+        isWithinReadingWindows(new Date(now), settings.allowedReadingWindows);
+
+      if (!allowedNow) {
+        setSchedulePausedReason(
+          `허용 시간(${formatReadingWindowsSummary(settings.allowedReadingWindows)})이 종료되어 포인트 적립이 멈췄어요.`
+        );
+        return;
+      }
+
+      setSchedulePausedReason(null);
       setSession((prev) => {
         if (!prev || (prev.status !== 'READING' && prev.status !== 'PAUSED_AWAY')) {
           return prev;
@@ -138,7 +172,7 @@ export function StudentKiosk({
     }, 200);
 
     return () => window.clearInterval(timer);
-  }, [session?.status, settings]);
+  }, [session?.status, settings, timeOverrideUnlocked]);
 
   // Apply noise updates to session
   useEffect(() => {
@@ -253,11 +287,50 @@ export function StudentKiosk({
     void wakeLock.releaseWakeLock();
   }, [faceDetector, noiseMonitor, wakeLock]);
 
-  const handleStartReading = async (resumeFrom?: ReadingSession) => {
+  const openTimeOverrideModal = (
+    action: { type: 'SETUP' } | { type: 'START'; resumeFrom?: ReadingSession; quickName?: string }
+  ) => {
+    setPinPurpose('TIME_OVERRIDE');
+    setPendingTimeAction(action);
+    setPinInput('');
+    setPinError(null);
+    setShowPinModal(true);
+  };
+
+  const handleEnterStudentSetup = () => {
+    if (
+      timeOverrideUnlocked ||
+      isWithinReadingWindows(new Date(), settings.allowedReadingWindows)
+    ) {
+      setShowOpening(false);
+      return;
+    }
+    openTimeOverrideModal({ type: 'SETUP' });
+  };
+
+  const handleStartReading = async (
+    resumeFrom?: ReadingSession,
+    quickName?: string,
+    bypassTimeCheck = false
+  ) => {
     setStartError(null);
-    if (!resumeFrom && !studentName.trim()) {
+    const chosenName = (quickName ?? studentName).trim();
+    if (!resumeFrom && !chosenName) {
       setStartError('이름을 입력해 주세요.');
       return;
+    }
+
+    if (
+      !bypassTimeCheck &&
+      !timeOverrideUnlocked &&
+      !isWithinReadingWindows(new Date(), settings.allowedReadingWindows)
+    ) {
+      openTimeOverrideModal({ type: 'START', resumeFrom, quickName });
+      return;
+    }
+
+    if (quickName) {
+      setStudentName(quickName);
     }
 
     await wakeLock.requestWakeLock();
@@ -292,12 +365,17 @@ export function StudentKiosk({
             .toString(36)
             .slice(2, 6)
             .toUpperCase()}`,
-          studentName: studentName.trim(),
+          studentName: chosenName,
           seatLabel: '',
           noiseBaseline: baseline,
           pointsPerMinute: settings.pointsPerMinute,
           nowIso,
         });
+
+    if (!resumeFrom && chosenName) {
+      setRecentNames((prev) => [chosenName, ...prev.filter((n) => n !== chosenName)].slice(0, 16));
+      void recordRecentStudentName(chosenName).then(setRecentNames);
+    }
 
     lastSyncedSecRef.current = Math.floor(nextSession.activeReadingMs / 1000);
     setRecoverableSession(null);
@@ -309,6 +387,7 @@ export function StudentKiosk({
     if (!sessionRef.current) return;
     const done = finishSession(sessionRef.current, new Date().toISOString());
     stopSensors();
+    setSchedulePausedReason(null);
     setSession(done);
     await saveActiveSession(done);
     await enqueueAndFlush(done);
@@ -319,6 +398,8 @@ export function StudentKiosk({
     setSession(null);
     setRecoverableSession(null);
     setStudentName('');
+    setTimeOverrideUnlocked(false);
+    setSchedulePausedReason(null);
     setShowOpening(true);
     lastSyncedSecRef.current = -1;
     await saveActiveSession(null);
@@ -330,8 +411,20 @@ export function StudentKiosk({
       setShowPinModal(false);
       setPinInput('');
       setPinError(null);
-      stopSensors();
-      onOpenAdminMode();
+      if (pinPurpose === 'TIME_OVERRIDE') {
+        setTimeOverrideUnlocked(true);
+        const action = pendingTimeAction;
+        setPendingTimeAction(null);
+        if (action?.type === 'SETUP') {
+          setShowOpening(false);
+        } else if (action?.type === 'START') {
+          setShowOpening(false);
+          void handleStartReading(action.resumeFrom, action.quickName, true);
+        }
+      } else {
+        stopSensors();
+        onOpenAdminMode();
+      }
     } else {
       setPinError('관리자 비밀번호(PIN)가 올바르지 않습니다.');
     }
@@ -345,6 +438,8 @@ export function StudentKiosk({
       setSession(null);
       setRecoverableSession(null);
       setStudentName('');
+      setTimeOverrideUnlocked(false);
+      setSchedulePausedReason(null);
       setShowOpening(true);
     }
   }, [forceOpeningKey, stopSensors]);
@@ -354,10 +449,17 @@ export function StudentKiosk({
       {showOpening && !session && !recoverableSession ? (
         <OpeningSplash
           eventTitle={settings.eventTitle}
+          allowedReadingWindows={settings.allowedReadingWindows}
           showInstallButton={showInstallButton}
           onInstallApp={onInstallApp}
-          onEnterStudentSetup={() => setShowOpening(false)}
-          onOpenAdminPin={() => setShowPinModal(true)}
+          onEnterStudentSetup={handleEnterStudentSetup}
+          onOpenAdminPin={() => {
+            setPinPurpose('ADMIN_MODE');
+            setPendingTimeAction(null);
+            setPinInput('');
+            setPinError(null);
+            setShowPinModal(true);
+          }}
         />
       ) : (
         <div
@@ -425,6 +527,26 @@ export function StudentKiosk({
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
               />
+              {recentNames.length > 0 && (
+                <div className="quick-names-wrap">
+                  <span className="field-label" style={{ fontSize: '0.8rem' }}>
+                    이 태블릿에서 입력했던 이름 (터치하면 바로 시작)
+                  </span>
+                  <div className="quick-names-list">
+                    {recentNames.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="pill-btn quick-name-btn"
+                        disabled={faceDetector.isLoading || noiseMonitor.isCalibrating}
+                        onClick={() => void handleStartReading(undefined, name)}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {(startError || faceDetector.error || noiseMonitor.error) && (
@@ -483,7 +605,12 @@ export function StudentKiosk({
               </div>
             </div>
             <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
-              Firebase 연동: {hasFirebase ? `연결됨 (${settings.firebaseConfig?.projectId})` : '로컬 테스트 모드'}
+              <span>
+                적립 허용 시간: <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>
+              </span>
+              {timeOverrideUnlocked && (
+                <span style={{ color: '#e67700' }}>관리자 비번으로 시간 외 허용됨</span>
+              )}
             </div>
           </aside>
         </main>
@@ -495,6 +622,7 @@ export function StudentKiosk({
           pose={faceDetector.pose}
           noise={noiseMonitor.noise}
           maxYawDeg={settings.maxYawDeg}
+          schedulePausedReason={schedulePausedReason}
           attachVideoElement={faceDetector.attachVideoElement}
           onFinish={() => void handleFinishReading()}
         />
@@ -537,11 +665,22 @@ export function StudentKiosk({
         <div className="modal-backdrop" onClick={() => setShowPinModal(false)}>
           <form
             className="modal-card"
-            style={{ maxWidth: 400 }}
+            style={{ maxWidth: 420 }}
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleAdminPinSubmit}
           >
-            <h3 style={{ margin: 0 }}>관리자 모드 PIN 확인</h3>
+            <h3 style={{ margin: 0 }}>
+              {pinPurpose === 'TIME_OVERRIDE'
+                ? '적립 허용 시간 외 접속 확인'
+                : '관리자 모드 PIN 확인'}
+            </h3>
+            {pinPurpose === 'TIME_OVERRIDE' && (
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+                현재 포인트 적립 허용 시간(
+                <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>)이 아닙니다.
+                접속하려면 관리자 비밀번호를 입력해 주세요.
+              </p>
+            )}
             <input
               type="password"
               inputMode="numeric"
@@ -555,7 +694,14 @@ export function StudentKiosk({
               <span style={{ color: '#dc2626', fontSize: '0.86rem', fontWeight: 700 }}>{pinError}</span>
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="pill-btn" onClick={() => setShowPinModal(false)}>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => {
+                  setShowPinModal(false);
+                  setPendingTimeAction(null);
+                }}
+              >
                 취소
               </button>
               <button type="submit" className="pill-btn pill-btn--primary">

@@ -25,6 +25,11 @@ export interface FirebaseConfig {
   appId: string;
 }
 
+export interface ReadingTimeWindow {
+  start: string;
+  end: string;
+}
+
 export interface AppSettings {
   pointsPerMinute: number;
   awayGraceMs: number;
@@ -44,6 +49,7 @@ export interface AppSettings {
   hmacSecret: string;
   teacherPin: string;
   eventTitle: string;
+  allowedReadingWindows: ReadingTimeWindow[];
   settingsSchemaVersion?: number;
 }
 
@@ -73,7 +79,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hmacSecret: 'BOOK-FESTIVAL-2026-KEY',
   teacherPin: '7414',
   eventTitle: '2026 독서의 달 · 책피바라',
-  settingsSchemaVersion: 2,
+  allowedReadingWindows: [
+    { start: '08:40', end: '09:10' },
+    { start: '12:15', end: '13:00' },
+  ],
+  settingsSchemaVersion: 3,
 };
 
 export interface NoiseSampleResult {

@@ -8,6 +8,7 @@ interface ReadingStageProps {
   pose: HeadPoseResult;
   noise: NoiseSampleResult;
   maxYawDeg?: number;
+  schedulePausedReason?: string | null;
   attachVideoElement: (el: HTMLVideoElement | null) => void;
   onFinish: () => void;
 }
@@ -17,6 +18,7 @@ export function ReadingStage({
   pose,
   noise,
   maxYawDeg = 20,
+  schedulePausedReason = null,
   attachVideoElement,
   onFinish,
 }: ReadingStageProps) {
@@ -73,7 +75,14 @@ export function ReadingStage({
           <div className="camera-overlay-chip">{poseLabel}</div>
         </div>
 
-        {isAway ? (
+        {schedulePausedReason ? (
+          <div className="notice-banner notice-banner--warn reading-stage-banner" role="status">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <AlertTriangle size={15} /> {schedulePausedReason}
+            </span>
+            <span>포인트 정산 가능</span>
+          </div>
+        ) : isAway ? (
           <div className="notice-banner notice-banner--away reading-stage-banner" role="status">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <EyeOff size={15} /> 고개를 좌우로 돌리거나 자리를 비워 독서가 중단되었어요.
