@@ -50,19 +50,8 @@ export function ReadingStage({
 
   return (
     <div className="reading-grid">
-      {/* Primary Large Camera Preview Stage */}
+      {/* Full-Height Camera Preview Stage (reaches top edge) */}
       <section className="camera-stage-card">
-        <div className="camera-stage-head">
-          <div className="student-chip">
-            <ReadingMascot mood={isAway ? 'away' : 'happy'} size={34} />
-            <span>{session.studentName}</span>
-          </div>
-          <div className={`status-pill ${isAway ? 'status-pill--away' : 'status-pill--reading'}`}>
-            {isAway ? <EyeOff size={15} /> : <BookOpenCheck size={15} />}
-            <span>{isAway ? '독서 중단 · 시간 정지' : '집중 독서 중'}</span>
-          </div>
-        </div>
-
         <div className={`camera-hero-box ${isAway ? 'camera-hero-box--away' : ''}`}>
           <video
             ref={attachVideoElement}
@@ -71,6 +60,16 @@ export function ReadingStage({
             muted
             className="camera-video"
           />
+          <div className="camera-top-overlay">
+            <div className="student-chip camera-student-chip">
+              <ReadingMascot mood={isAway ? 'away' : 'happy'} size={30} />
+              <span>{session.studentName}</span>
+            </div>
+            <div className={`status-pill ${isAway ? 'status-pill--away' : 'status-pill--reading'}`}>
+              {isAway ? <EyeOff size={15} /> : <BookOpenCheck size={15} />}
+              <span>{isAway ? '독서 중단 · 시간 정지' : '집중 독서 중'}</span>
+            </div>
+          </div>
           <div className="camera-overlay-chip">{poseLabel}</div>
         </div>
 

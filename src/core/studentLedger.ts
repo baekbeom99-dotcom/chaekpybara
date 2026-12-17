@@ -131,6 +131,13 @@ export function executeKioskPurchase(
         studentAfterClaim: studentWithReceipt,
       };
     }
+    if (product.comingSoon) {
+      return {
+        ok: false,
+        reason: `'${product.name}'은(는) 입고예정 상품으로 아직 결제할 수 없습니다.`,
+        studentAfterClaim: studentWithReceipt,
+      };
+    }
     if (product.stock < cartItem.qty) {
       return {
         ok: false,

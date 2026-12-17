@@ -2,13 +2,10 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
-  Lock,
   Minus,
   Plus,
   QrCode,
-  RefreshCw,
   ShoppingCart,
-  Store,
   Trash2,
 } from 'lucide-react';
 import { verifySignedQrReceipt } from '../core/qrReceipt';
@@ -32,12 +29,11 @@ interface KioskStorefrontProps {
 export function KioskStorefront({
   settings,
   catalog,
-  isRefreshing,
+  isRefreshing: _isRefreshing,
   embedded = false,
-  onRefreshCatalog,
+  onRefreshCatalog: _onRefreshCatalog,
   onCatalogUpdated,
   onBackToStudent,
-  onOpenAdminWithPin,
 }: KioskStorefrontProps) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [showCheckoutQr, setShowCheckoutQr] = useState(false);
@@ -60,7 +56,7 @@ export function KioskStorefront({
   const totalCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
 
   const addToCart = (product: KioskProduct) => {
-    if (!product.enabled || product.stock <= 0) return;
+    if (!product.enabled || product.comingSoon || product.stock <= 0) return;
     setCompletedReceipt(null);
     setCart((prev) => {
       const existing = prev.find((c) => c.productId === product.id);
@@ -154,36 +150,11 @@ export function KioskStorefront({
 
   return (
     <div className={embedded ? '' : 'kiosk-shell'} style={embedded ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
-      {!embedded && (
-        <header className="kiosk-header">
-          <div className="event-badge">
-            <Store size={18} color="#f06595" />
-            <span>{settings.eventTitle}</span>
-            <span style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '0.84rem' }}>
-              | 키오스크 상점 모드
-            </span>
-          </div>
-
-          <div className="header-actions">
-            <button
-              type="button"
-              className="pill-btn"
-              disabled={isRefreshing}
-              onClick={() => void onRefreshCatalog()}
-            >
-              <RefreshCw size={15} /> {isRefreshing ? '불러오는 중...' : '메뉴 새로고침'}
-            </button>
-            {onOpenAdminWithPin && (
-              <button type="button" className="pill-btn" onClick={onOpenAdminWithPin}>
-                <Lock size={15} /> 관리자 모드
-              </button>
-            )}
-            {onBackToStudent && (
-              <button type="button" className="pill-btn" onClick={onBackToStudent}>
-                <ArrowLeft size={15} /> 학생 화면
-              </button>
-            )}
-          </div>
+      {!embedded && onBackToStudent && (
+        <header className="kiosk-exit-bar">
+          <button type="button" className="pill-btn" onClick={onBackToStudent}>
+            <ArrowLeft size={15} /> 나가기
+          </button>
         </header>
       )}
 
@@ -197,19 +168,7 @@ export function KioskStorefront({
                 원하는 상품을 터치해 장바구니에 담아 주세요.
               </p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              {embedded && (
-                <button
-                  type="button"
-                  className="pill-btn"
-                  disabled={isRefreshing}
-                  onClick={() => void onRefreshCatalog()}
-                >
-                  <RefreshCw size={14} /> {isRefreshing ? '조회 중...' : '메뉴 새로고침'}
-                </button>
-              )}
-              <span className="cute-badge-chip">총 {visibleProducts.length}개 상품</span>
-            </div>
+            <span className="cute-badge-chip">총 {visibleProducts.length}개 상품</span>
           </div>
 
           {visibleProducts.length === 0 ? (
@@ -223,21 +182,30 @@ export function KioskStorefront({
             <div className="kiosk-menu-grid">
               {visibleProducts.map((product) => {
                 const inCartQty = cart.find((c) => c.productId === product.id)?.qty ?? 0;
-                const soldOut = product.stock <= 0;
+                const isComingSoon = Boolean(product.comingSoon);
+                const soldOut = !isComingSoon && product.stock <= 0;
                 return (
                   <button
                     key={product.id}
                     type="button"
-                    disabled={soldOut || inCartQty >= product.stock}
-                    className={`menu-product-card ${soldOut ? 'menu-product-card--soldout' : ''}`}
+                    disabled={isComingSoon || soldOut || inCartQty >= product.stock}
+                    className={`menu-product-card ${isComingSoon ? 'menu-product-card--coming-soon' : soldOut ? 'menu-product-card--soldout' : ''}`}
                     onClick={() => addToCart(product)}
                   >
                     <div className="menu-product-emoji">{product.emoji || '🎁'}</div>
                     <strong className="menu-product-name">{product.name}</strong>
-                    <div className="menu-product-price">{product.price} P</div>
-                    <div className="menu-product-stock">
-                      {soldOut ? '품절' : `남은 수량 ${product.stock}개`}
-                    </div>
+                    {isComingSoon ? (
+                      <span className="cute-badge-chip" style={{ background: '#fff3cc', color: '#9c4a00' }}>
+                        입고예정
+                      </span>
+                    ) : (
+                      <>
+                        <div className="menu-product-price">{product.price} P</div>
+                        <div className="menu-product-stock">
+                          {soldOut ? '품절' : `남은 수량 ${product.stock}개`}
+                        </div>
+                      </>
+                    )}
                     {inCartQty > 0 && <span className="menu-cart-badge">담김 {inCartQty}개</span>}
                   </button>
                 );

@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Camera,
-  CloudUpload,
-  Download,
-  Lock,
   Mic,
   ShieldCheck,
-  VolumeX,
 } from 'lucide-react';
 import {
   applyNoiseEvaluation,
@@ -37,6 +32,7 @@ interface StudentKioskProps {
   settings: AppSettings;
   initialSession: ReadingSession | null;
   initialQueue: CheckpointPayload[];
+  forceOpeningKey?: number;
   showInstallButton?: boolean;
   onInstallApp?: () => void;
   onOpenAdminMode: () => void;
@@ -46,6 +42,7 @@ export function StudentKiosk({
   settings,
   initialSession,
   initialQueue,
+  forceOpeningKey = 0,
   showInstallButton = false,
   onInstallApp,
   onOpenAdminMode,
@@ -342,6 +339,16 @@ export function StudentKiosk({
 
   const isAway = session?.status === 'PAUSED_AWAY';
 
+  useEffect(() => {
+    if (forceOpeningKey > 0) {
+      stopSensors();
+      setSession(null);
+      setRecoverableSession(null);
+      setStudentName('');
+      setShowOpening(true);
+    }
+  }, [forceOpeningKey, stopSensors]);
+
   return (
     <>
       {showOpening && !session && !recoverableSession ? (
@@ -358,42 +365,6 @@ export function StudentKiosk({
             session && session.status !== 'FINISHED' ? 'kiosk-shell--reading' : ''
           } ${isAway ? 'kiosk-shell--away' : ''}`}
         >
-          <header className="kiosk-header">
-            <div className="event-badge">
-              <BookOpen size={18} color="#14966a" />
-              <span>{settings.eventTitle}</span>
-              <span style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '0.84rem' }}>
-                | 학생 모드 · 분당 {settings.pointsPerMinute}P
-              </span>
-            </div>
-
-            <div className="header-actions">
-              <span className="pill-btn" style={{ cursor: 'default' }}>
-                <VolumeX size={15} /> 효과음 없음
-              </span>
-              {hasFirebase && (
-                <span className="pill-btn" style={{ cursor: 'default' }}>
-                  <CloudUpload size={15} color={syncQueue.length === 0 ? '#14966a' : '#e67700'} />
-                  {syncQueue.length === 0 ? 'Firebase 연결됨' : `대기 ${syncQueue.length}`}
-                </span>
-              )}
-              {!session && (
-                <>
-                  {showInstallButton && onInstallApp && (
-                    <button type="button" className="pill-btn pill-btn--pink" onClick={onInstallApp}>
-                      <Download size={15} /> 앱 설치
-                    </button>
-                  )}
-                  <button type="button" className="pill-btn" onClick={() => setShowOpening(true)}>
-                    포스터 보기
-                  </button>
-                </>
-              )}
-              <button type="button" className="pill-btn" onClick={() => setShowPinModal(true)}>
-                <Lock size={15} /> 관리자 모드
-              </button>
-            </div>
-          </header>
 
       {!session && (
         <main className="center-stage">

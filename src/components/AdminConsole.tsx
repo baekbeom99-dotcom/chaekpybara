@@ -53,6 +53,7 @@ interface AdminConsoleProps {
   onSaveCatalog: (items: KioskProduct[]) => Promise<{ ok: boolean; error?: string }>;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onBackToStudent: () => void;
+  onExitToHome?: () => void;
 }
 
 type AdminTab = 'STUDENTS' | 'KIOSK' | 'CATALOG' | 'SNAPSHOT' | 'FIREBASE';
@@ -71,6 +72,7 @@ export function AdminConsole({
   onSaveCatalog,
   onSaveSettings,
   onBackToStudent,
+  onExitToHome,
 }: AdminConsoleProps) {
   const [tab, setTab] = useState<AdminTab>('STUDENTS');
   const [searchQuery, setSearchQuery] = useState('');
@@ -279,62 +281,74 @@ export function AdminConsole({
 
   return (
     <div className="kiosk-shell kiosk-shell--scrollable">
-      <header className="admin-header">
-        <div className="admin-header-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="pill-btn" onClick={onBackToStudent}>
-              <ArrowLeft size={16} /> 학생 화면
-            </button>
-            <strong style={{ fontSize: '1.1rem' }}>관리자 모드</strong>
+      {tab === 'KIOSK' ? (
+        <header className="kiosk-exit-bar">
+          <button
+            type="button"
+            className="pill-btn"
+            onClick={() => (onExitToHome ? onExitToHome() : onBackToStudent())}
+          >
+            <ArrowLeft size={15} /> 나가기
+          </button>
+        </header>
+      ) : (
+        <header className="admin-header">
+          <div className="admin-header-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="pill-btn" onClick={onBackToStudent}>
+                <ArrowLeft size={16} /> 학생 화면
+              </button>
+              <strong style={{ fontSize: '1.1rem' }}>관리자 모드</strong>
+            </div>
+            <span className="cute-badge-chip">
+              {dataSource === 'firebase' ? 'Firebase 연동됨' : '로컬 모드'} · 학생 {students.length}명
+            </span>
           </div>
-          <span className="cute-badge-chip">
-            {dataSource === 'firebase' ? 'Firebase 연동됨' : '로컬 모드'} · 학생 {students.length}명
-          </span>
-        </div>
 
-        <nav className="teacher-tabs" aria-label="관리자 메뉴">
-          <button
-            type="button"
-            className={`teacher-tab ${tab === 'STUDENTS' ? 'teacher-tab--active' : ''}`}
-            onClick={() => setTab('STUDENTS')}
-          >
-            <Users size={15} />
-            <span>학생 현황</span>
-          </button>
-          <button
-            type="button"
-            className={`teacher-tab ${tab === 'KIOSK' ? 'teacher-tab--active' : ''}`}
-            onClick={() => setTab('KIOSK')}
-          >
-            <ShoppingCart size={15} />
-            <span>키오스크 결제</span>
-          </button>
-          <button
-            type="button"
-            className={`teacher-tab ${tab === 'CATALOG' ? 'teacher-tab--active' : ''}`}
-            onClick={() => setTab('CATALOG')}
-          >
-            <Store size={15} />
-            <span>상품 관리</span>
-          </button>
-          <button
-            type="button"
-            className={`teacher-tab ${tab === 'SNAPSHOT' ? 'teacher-tab--active' : ''}`}
-            onClick={() => setTab('SNAPSHOT')}
-          >
-            <Camera size={15} />
-            <span>Drive 스냅샷</span>
-          </button>
-          <button
-            type="button"
-            className={`teacher-tab ${tab === 'FIREBASE' ? 'teacher-tab--active' : ''}`}
-            onClick={() => setTab('FIREBASE')}
-          >
-            <Database size={15} />
-            <span>Firebase · 설정</span>
-          </button>
-        </nav>
-      </header>
+          <nav className="teacher-tabs" aria-label="관리자 메뉴">
+            <button
+              type="button"
+              className={`teacher-tab ${tab === 'STUDENTS' ? 'teacher-tab--active' : ''}`}
+              onClick={() => setTab('STUDENTS')}
+            >
+              <Users size={15} />
+              <span>학생 현황</span>
+            </button>
+            <button
+              type="button"
+              className="teacher-tab"
+              onClick={() => setTab('KIOSK')}
+            >
+              <ShoppingCart size={15} />
+              <span>키오스크 결제</span>
+            </button>
+            <button
+              type="button"
+              className={`teacher-tab ${tab === 'CATALOG' ? 'teacher-tab--active' : ''}`}
+              onClick={() => setTab('CATALOG')}
+            >
+              <Store size={15} />
+              <span>상품 관리</span>
+            </button>
+            <button
+              type="button"
+              className={`teacher-tab ${tab === 'SNAPSHOT' ? 'teacher-tab--active' : ''}`}
+              onClick={() => setTab('SNAPSHOT')}
+            >
+              <Camera size={15} />
+              <span>Drive 스냅샷</span>
+            </button>
+            <button
+              type="button"
+              className={`teacher-tab ${tab === 'FIREBASE' ? 'teacher-tab--active' : ''}`}
+              onClick={() => setTab('FIREBASE')}
+            >
+              <Database size={15} />
+              <span>Firebase · 설정</span>
+            </button>
+          </nav>
+        </header>
+      )}
 
       {tab === 'KIOSK' && (
         <KioskStorefront
@@ -570,6 +584,18 @@ export function AdminConsole({
                     <div className="catalog-edit-actions">
                       <button
                         type="button"
+                        className="pill-btn"
+                        style={item.comingSoon ? { background: '#fff3cc', color: '#9c4a00' } : undefined}
+                        onClick={() => {
+                          const next = [...catalogDraft];
+                          next[idx] = { ...item, comingSoon: !item.comingSoon };
+                          setCatalogDraft(next);
+                        }}
+                      >
+                        {item.comingSoon ? '입고예정' : '판매가능'}
+                      </button>
+                      <button
+                        type="button"
                         className={`pill-btn ${item.enabled ? 'pill-btn--primary' : ''}`}
                         onClick={() => {
                           const next = [...catalogDraft];
@@ -577,7 +603,7 @@ export function AdminConsole({
                           setCatalogDraft(next);
                         }}
                       >
-                        {item.enabled ? '판매중' : '숨김'}
+                        {item.enabled ? '노출' : '숨김'}
                       </button>
                       <button
                         type="button"

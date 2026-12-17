@@ -153,15 +153,30 @@ export interface KioskProduct {
   stock: number;
   emoji: string;
   enabled: boolean;
+  comingSoon?: boolean;
 }
 
 export const DEFAULT_KIOSK_PRODUCTS: KioskProduct[] = [
-  { id: 'prod-sticker', name: '반짝 독서 스티커', price: 5, stock: 40, emoji: '🌟', enabled: true },
-  { id: 'prod-pencil', name: '파스텔 연필 세트', price: 10, stock: 25, emoji: '✏️', enabled: true },
-  { id: 'prod-bookmark', name: '곰돌이 책갈피', price: 15, stock: 20, emoji: '🔖', enabled: true },
-  { id: 'prod-snack', name: '달콤 간식 쿠폰', price: 20, stock: 30, emoji: '🍪', enabled: true },
-  { id: 'prod-lucky', name: '보물 뽑기권', price: 30, stock: 12, emoji: '🎁', enabled: true },
+  { id: 'prod-pokemon-keyring', name: '포켓몬 키링', price: 300, stock: 0, emoji: '⚡', enabled: true, comingSoon: true },
+  { id: 'prod-fuggler-keyring', name: '퍼글러 키링', price: 300, stock: 0, emoji: '👾', enabled: true, comingSoon: true },
+  { id: 'prod-usahana-keyring', name: '우사하나 키링', price: 300, stock: 0, emoji: '🐰', enabled: true, comingSoon: true },
+  { id: 'prod-miniblock', name: '미니블럭', price: 200, stock: 0, emoji: '🧱', enabled: true, comingSoon: true },
+  { id: 'prod-monchhichi-keyring', name: '몬치치 키링', price: 300, stock: 0, emoji: '🐵', enabled: true, comingSoon: true },
+  { id: 'prod-keycap-diy', name: '키캡diy세트', price: 400, stock: 0, emoji: '⌨️', enabled: true, comingSoon: true },
+  { id: 'prod-chiikawa-keyring', name: '먼작귀 키링', price: 300, stock: 0, emoji: '🐾', enabled: true, comingSoon: true },
 ];
+
+const LEGACY_DEFAULT_PRODUCT_IDS = new Set([
+  'prod-sticker',
+  'prod-pencil',
+  'prod-bookmark',
+  'prod-snack',
+  'prod-lucky',
+]);
+
+export function isLegacyDefaultCatalog(items: readonly KioskProduct[]): boolean {
+  return items.length > 0 && items.every((item) => LEGACY_DEFAULT_PRODUCT_IDS.has(item.id));
+}
 
 export interface CartItem {
   productId: string;

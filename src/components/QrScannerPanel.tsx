@@ -57,15 +57,15 @@ export function QrScannerPanel({
 
       try {
         await scanner.start(
-          { facingMode: 'environment' },
+          { facingMode: 'user' },
           { fps: 10, qrbox: { width: 220, height: 220 } },
           handleSuccess,
           () => {}
         );
       } catch {
-        // Fallback to front camera on kiosk tablets without rear camera
+        // Fallback to rear camera only if front camera is unavailable
         await scanner.start(
-          { facingMode: 'user' },
+          { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 220, height: 220 } },
           handleSuccess,
           () => {}

@@ -28,6 +28,7 @@ describe('AdminConsole', () => {
     };
 
     const onSaveStudent = vi.fn(async () => ({ ok: true }));
+    const onExitToHome = vi.fn();
 
     render(
       <AdminConsole
@@ -44,6 +45,7 @@ describe('AdminConsole', () => {
         onSaveCatalog={async () => ({ ok: true })}
         onSaveSettings={async () => {}}
         onBackToStudent={() => {}}
+        onExitToHome={onExitToHome}
       />
     );
 
@@ -64,10 +66,13 @@ describe('AdminConsole', () => {
     expect(saved.earnedPoints).toBe(40);
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
-    fireEvent.click(screen.getByRole('button', { name: /키오스크 결제/ }));
-    expect(screen.getByText('반짝 상점 메뉴판')).toBeTruthy();
-
     fireEvent.click(screen.getByRole('button', { name: /Drive 스냅샷/ }));
     expect(screen.getByRole('button', { name: /Code\.gs 복사/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /키오스크 결제/ }));
+    expect(screen.getByText('반짝 상점 메뉴판')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Drive 스냅샷/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /나가기/ }));
+    expect(onExitToHome).toHaveBeenCalledTimes(1);
   });
 });

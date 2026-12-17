@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KIOSK_PRODUCTS, type SignedQrReceipt, type StudentRecord } from '../types/reading';
+import { type KioskProduct, type SignedQrReceipt, type StudentRecord } from '../types/reading';
 import {
   adjustStudentStats,
   applySessionDeltaToStudent,
@@ -76,7 +76,11 @@ describe('studentLedger', () => {
   });
 
   it('executes kiosk QR checkout atomically: claims unsynced receipt, deducts balance and stock', () => {
-    const catalog = structuredClone(DEFAULT_KIOSK_PRODUCTS);
+    const catalog: KioskProduct[] = [
+      { id: 'prod-sticker', name: '반짝 독서 스티커', price: 5, stock: 40, emoji: '🌟', enabled: true },
+      { id: 'prod-pencil', name: '파스텔 연필 세트', price: 10, stock: 25, emoji: '✏️', enabled: true },
+      { id: 'prod-bookmark', name: '곰돌이 책갈피', price: 15, stock: 20, emoji: '🔖', enabled: true },
+    ];
     const receipt = makeReceipt({ sid: 'R-200', name: '박서준', sec: 180, pts: 30 });
 
     const cart = [

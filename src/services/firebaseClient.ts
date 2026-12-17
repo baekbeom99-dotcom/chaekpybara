@@ -19,6 +19,7 @@ import {
 } from '../core/studentLedger';
 import {
   DEFAULT_KIOSK_PRODUCTS,
+  isLegacyDefaultCatalog,
   type CartItem,
   type CheckpointPayload,
   type FirebaseConfig,
@@ -247,7 +248,12 @@ export async function fetchKioskCatalog(
       return { items: defaults, source: 'firebase' };
     }
     const data = snap.data() as { items?: KioskProduct[] };
-    const items = data.items && data.items.length > 0 ? data.items : structuredClone(DEFAULT_KIOSK_PRODUCTS);
+    const shouldUpgrade =
+      !data.items || data.items.length === 0 || isLegacyDefaultCatalog(data.items);
+    const items = shouldUpgrade ? structuredClone(DEFAULT_KIOSK_PRODUCTS) : data.items!;
+    if (shouldUpgrade) {
+      await setDoc(ref, { items, updatedAt: new Date().toISOString() });
+    }
     await saveLocalCatalog(items);
     return { items, source: 'firebase' };
   } catch (err) {

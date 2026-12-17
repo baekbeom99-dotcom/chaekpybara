@@ -33,6 +33,8 @@ describe('StudentKiosk', () => {
     );
 
     expect(screen.queryByText(/퇴장 대기/)).toBeNull();
+    expect(screen.queryByText(/효과음 없음/)).toBeNull();
+    expect(screen.queryByText(/관리자 모드/)).toBeNull();
     expect(screen.getByText('이어서 읽기')).toBeTruthy();
   });
 });

@@ -2,6 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_KIOSK_PRODUCTS,
+  isLegacyDefaultCatalog,
   type AppSettings,
   type CheckpointPayload,
   type KioskProduct,
@@ -162,7 +163,10 @@ export async function loadLocalCatalog(): Promise<KioskProduct[]> {
   const items = db
     ? ((await db.get(STORE_KV, KEY_CATALOG)) as KioskProduct[] | undefined)
     : (memoryKv.get(KEY_CATALOG) as KioskProduct[] | undefined);
-  return items && items.length > 0 ? items : structuredClone(DEFAULT_KIOSK_PRODUCTS);
+  if (!items || items.length === 0 || isLegacyDefaultCatalog(items)) {
+    return structuredClone(DEFAULT_KIOSK_PRODUCTS);
+  }
+  return items;
 }
 
 export async function saveLocalCatalog(items: KioskProduct[]): Promise<void> {

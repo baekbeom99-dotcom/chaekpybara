@@ -38,6 +38,7 @@ export function App() {
   const [dataSource, setDataSource] = useState<'firebase' | 'local'>('local');
   const [catalog, setCatalog] = useState<KioskProduct[]>(DEFAULT_KIOSK_PRODUCTS);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [homeResetTick, setHomeResetTick] = useState(0);
 
   const pwa = usePwaManager();
 
@@ -91,6 +92,12 @@ export function App() {
     void Promise.all([refreshStudents(), refreshCatalog()]);
   }, [refreshCatalog, refreshStudents]);
 
+  const exitToHome = useCallback(() => {
+    setInitialSession(null);
+    setHomeResetTick((prev) => prev + 1);
+    setMode('STUDENT');
+  }, []);
+
   const handleUpdateSettings = async (next: AppSettings) => {
     setSettings(next);
     await saveSettings(next);
@@ -141,6 +148,7 @@ export function App() {
           settings={settings}
           initialSession={initialSession}
           initialQueue={initialQueue}
+          forceOpeningKey={homeResetTick}
           showInstallButton={pwa.showInstallButton}
           onInstallApp={() => void pwa.installApp()}
           onOpenAdminMode={openAdminMode}
@@ -160,6 +168,7 @@ export function App() {
           onSaveCatalog={handleSaveCatalog}
           onSaveSettings={handleUpdateSettings}
           onBackToStudent={() => setMode('STUDENT')}
+          onExitToHome={exitToHome}
         />
       )}
 
