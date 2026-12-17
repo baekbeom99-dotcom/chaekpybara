@@ -145,20 +145,7 @@ export function applyNoiseEvaluation(
   const peakNoiseTime = hasNewPeak ? noiseResult.peakNoiseTime : session.peakNoiseTime;
 
   const warningIncrement =
-    noiseResult.severity === 'WARNING' && previousSeverity === 'QUIET' ? 1 : 0;
-
-  if (noiseResult.severity === 'EXIT_TRIGGERED') {
-    return {
-      ...session,
-      status: 'NOISE_EXIT',
-      noiseWarningCount: session.noiseWarningCount + (previousSeverity === 'QUIET' ? 1 : 0),
-      peakNoise,
-      peakNoiseTime,
-      exitReason: `소음 기준(${noiseResult.exitThreshold}) 초과 — 최고 ${peakNoise}`,
-      lastUpdatedAt: nowIso,
-      seq: session.seq + 1,
-    };
-  }
+    noiseResult.severity !== 'QUIET' && previousSeverity === 'QUIET' ? 1 : 0;
 
   return {
     ...session,

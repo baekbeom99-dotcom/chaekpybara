@@ -61,7 +61,7 @@ export function OpeningSplash({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="notice-banner notice-banner--quiet">
-              <span>🔇 조용한 독서 (평균 초과 경고 · 기준치 초과 퇴장)</span>
+              <span>🔇 조용한 독서 (평균 초과 경고 · 최고 소음 기록)</span>
             </div>
             <div className="notice-banner notice-banner--quiet">
               <span>📖 자리 이탈 시 화면 테두리가 붉어지며 시간 정지</span>

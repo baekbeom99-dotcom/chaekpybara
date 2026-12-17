@@ -13,7 +13,6 @@ import {
   applyNoiseEvaluation,
   createReadingSession,
   finishSession,
-  resolveNoiseExit,
   tickReadingMotion,
 } from '../core/sessionMachine';
 import { buildCheckpointPayload, flushQueue, upsertPendingCheckpoint } from '../core/syncQueue';
@@ -21,17 +20,15 @@ import { useFaceReadingDetector } from '../hooks/useFaceReadingDetector';
 import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebaseClient';
-import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
+import { uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import { saveActiveSession, saveSyncQueue } from '../services/storage';
 import type {
   AppSettings,
   CheckpointPayload,
   NoiseSeverity,
   ReadingSession,
-  StaffResolutionAction,
 } from '../types/reading';
 import { ReadingMascot } from './CuteMascots';
-import { NoiseExitModal } from './NoiseExitModal';
 import { OpeningSplash } from './OpeningSplash';
 import { ReadingStage } from './ReadingStage';
 import { ReceiptScreen } from './ReceiptScreen';
@@ -55,14 +52,10 @@ export function StudentKiosk({
 }: StudentKioskProps) {
   const [studentName, setStudentName] = useState('');
   const [session, setSession] = useState<ReadingSession | null>(
-    initialSession && (initialSession.status === 'FINISHED' || initialSession.status === 'NOISE_EXIT')
-      ? initialSession
-      : null
+    initialSession && initialSession.status === 'FINISHED' ? initialSession : null
   );
   const [recoverableSession, setRecoverableSession] = useState<ReadingSession | null>(
-    initialSession && initialSession.status !== 'FINISHED' && initialSession.status !== 'NOISE_EXIT'
-      ? initialSession
-      : null
+    initialSession && initialSession.status !== 'FINISHED' ? initialSession : null
   );
   const [syncQueue, setSyncQueue] = useState<CheckpointPayload[]>(initialQueue);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
@@ -168,35 +161,8 @@ export function StudentKiosk({
 
     if (next !== current) {
       setSession(next);
-      if (next.status === 'NOISE_EXIT') {
-        void saveActiveSession(next);
-        void enqueueAndFlush(next);
-        if (settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()) {
-          const snap = faceDetector.captureSnapshot();
-          if (snap) {
-            const nowIso = new Date().toISOString();
-            void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
-              eventId: settings.eventId,
-              studentName: next.studentName,
-              sessionId: next.sessionId,
-              status: 'NOISE_EXIT',
-              capturedAt: nowIso,
-              imageBase64: snap,
-              fileName: buildSnapshotFilename(`${next.studentName}_소음퇴장`, nowIso),
-            });
-          }
-        }
-      }
     }
-  }, [
-    enqueueAndFlush,
-    faceDetector,
-    noiseMonitor.isMonitoring,
-    noiseMonitor.noise,
-    settings.eventId,
-    settings.snapshotEnabled,
-    settings.snapshotWebhookUrl,
-  ]);
+  }, [noiseMonitor.isMonitoring, noiseMonitor.noise]);
 
   // Local IndexedDB auto-save every 1s & minimal-traffic Firebase checkpoint (only if reading seconds grew!)
   useEffect(() => {
@@ -349,29 +315,6 @@ export function StudentKiosk({
     setSession(done);
     await saveActiveSession(done);
     await enqueueAndFlush(done);
-  };
-
-  const handleResolveNoiseExit = async (action: StaffResolutionAction) => {
-    if (!sessionRef.current) return;
-    const nowIso = new Date().toISOString();
-    const updated = resolveNoiseExit(sessionRef.current, action, nowIso);
-
-    if (action === 'RESUME') {
-      if (!faceDetector.isReady || !noiseMonitor.isMonitoring) {
-        await handleStartReading(updated);
-        return;
-      }
-      noiseMonitor.resetExitHold();
-      prevNoiseSeverityRef.current = 'QUIET';
-      setSession(updated);
-      await saveActiveSession(updated);
-      return;
-    }
-
-    stopSensors();
-    setSession(updated);
-    await saveActiveSession(updated);
-    await enqueueAndFlush(updated);
   };
 
   const handleStartNewStudent = async () => {
@@ -548,9 +491,9 @@ export function StudentKiosk({
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <Mic size={20} color="#e67700" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
-                  <b>소음 경고 및 퇴장 기준</b>
+                  <b>실시간 소음 및 최고 소음 기록</b>
                   <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
-                    시작 시 3초간 주변 평균 소음을 재요. 평균보다 크면 경고가 뜨고, 기준치를 넘으면 최고 소음과 시각을 기록한 뒤 선생님 확인을 기다려요.
+                    시작 시 3초간 주변 평균 소음을 재요. 평균보다 크면 경고가 뜨고, 퇴장 처리 없이 독서 중 최고 소음과 시각만 기록해요.
                   </div>
                 </div>
               </div>
@@ -590,14 +533,6 @@ export function StudentKiosk({
           lastSyncError={lastSyncError}
           onRetrySync={() => void flushPendingSync()}
           onStartNewStudent={() => void handleStartNewStudent()}
-        />
-      )}
-
-      {session?.status === 'NOISE_EXIT' && (
-        <NoiseExitModal
-          session={session}
-          teacherPin={settings.teacherPin}
-          onResolve={(action) => void handleResolveNoiseExit(action)}
         />
       )}
 

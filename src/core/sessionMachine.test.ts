@@ -6,7 +6,6 @@ import {
   createReadingSession,
   finishSession,
   formatDuration,
-  resolveNoiseExit,
   tickReadingMotion,
 } from './sessionMachine';
 
@@ -53,7 +52,7 @@ describe('sessionMachine', () => {
     expect(session.status).toBe('READING');
   });
 
-  it('transitions to NOISE_EXIT with peak noise and supports staff judgment actions', () => {
+  it('records peak noise on EXIT_TRIGGERED without forcing NOISE_EXIT', () => {
     let session = createReadingSession({
       sessionId: 'S-2',
       studentName: '박서준',
@@ -77,29 +76,15 @@ describe('sessionMachine', () => {
         peakNoise: 84,
         peakNoiseTime: '2026-11-20T01:01:05.000Z',
       },
-      'WARNING',
+      'QUIET',
       '2026-11-20T01:01:05.000Z'
     );
 
-    expect(session.status).toBe('NOISE_EXIT');
+    expect(session.status).toBe('READING');
     expect(session.peakNoise).toBe(84);
     expect(session.peakNoiseTime).toBe('2026-11-20T01:01:05.000Z');
-
-    // Staff keeps points and ends session
-    const kept = resolveNoiseExit(session, 'FINISH_KEEP_POINTS', '2026-11-20T01:01:20.000Z');
-    expect(kept.status).toBe('FINISHED');
-    expect(kept.points).toBe(10);
-
-    // Staff forfeits points
-    const forfeited = resolveNoiseExit(session, 'FORFEIT_RESET', '2026-11-20T01:01:20.000Z');
-    expect(forfeited.status).toBe('FINISHED');
-    expect(forfeited.points).toBe(0);
-    expect(forfeited.activeReadingMs).toBe(0);
-
-    // Staff resumes
-    const resumed = resolveNoiseExit(session, 'RESUME', '2026-11-20T01:01:20.000Z');
-    expect(resumed.status).toBe('READING');
-    expect(resumed.points).toBe(10);
+    expect(session.noiseWarningCount).toBe(1);
+    expect(session.points).toBe(10);
   });
 
   it('finalizes session on finishSession', () => {

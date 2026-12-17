@@ -795,7 +795,7 @@ export function AdminConsole({
                   <input type="number" className="text-input" value={draft.noiseWarningOffset} onChange={(e) => setDraft({ ...draft, noiseWarningOffset: Number(e.target.value) })} />
                 </div>
                 <div className="field-group">
-                  <label className="field-label">소음 퇴장 기준</label>
+                  <label className="field-label">고음 강조 기준(0~100)</label>
                   <input type="number" className="text-input" value={draft.noiseExitThreshold} onChange={(e) => setDraft({ ...draft, noiseExitThreshold: Number(e.target.value) })} />
                 </div>
                 <div className="field-group" style={{ gridColumn: '1 / -1' }}>
@@ -842,7 +842,7 @@ export function AdminConsole({
               </button>
             </div>
 
-            <div className="peak-stats-grid" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+            <div className="peak-stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
               <div className="stat-tile">
                 <span className="stat-tile__label">독서 시간</span>
                 <span className="stat-tile__value">
@@ -857,6 +857,12 @@ export function AdminConsole({
                 <span className="stat-tile__label">남은 잔액</span>
                 <span className="stat-tile__value" style={{ color: '#14966a' }}>
                   {editEarned - editSpent} P
+                </span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">최고 소음</span>
+                <span className="stat-tile__value" style={{ color: '#dc2626' }}>
+                  {selectedStudent.peakNoise}
                 </span>
               </div>
             </div>

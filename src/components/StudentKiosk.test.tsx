@@ -7,8 +7,8 @@ import { StudentKiosk } from './StudentKiosk';
 afterEach(cleanup);
 
 describe('StudentKiosk', () => {
-  it('restores NOISE_EXIT directly into the PIN-locked modal on reload without bypass', () => {
-    const lockedSession = {
+  it('offers to resume an active session on reload without locking into noise exit', () => {
+    const activeSession = {
       ...createReadingSession({
         sessionId: 'R-LOCK-1',
         studentName: '김하늘',
@@ -17,7 +17,6 @@ describe('StudentKiosk', () => {
         pointsPerMinute: 10,
         nowIso: '2026-12-10T01:00:00.000Z',
       }),
-      status: 'NOISE_EXIT' as const,
       peakNoise: 86,
       peakNoiseTime: '2026-12-10T01:02:00.000Z',
     };
@@ -25,7 +24,7 @@ describe('StudentKiosk', () => {
     render(
       <StudentKiosk
         settings={DEFAULT_APP_SETTINGS}
-        initialSession={lockedSession}
+        initialSession={activeSession}
         initialQueue={[]}
         showInstallButton
         onInstallApp={() => {}}
@@ -33,8 +32,7 @@ describe('StudentKiosk', () => {
       />
     );
 
-    expect(screen.getByText('소음 기준 초과 — 퇴장 대기')).toBeTruthy();
-    expect(screen.getByText('86 / 100')).toBeTruthy();
-    expect(screen.queryByText('이어서 읽기')).toBeNull();
+    expect(screen.queryByText(/퇴장 대기/)).toBeNull();
+    expect(screen.getByText('이어서 읽기')).toBeTruthy();
   });
 });

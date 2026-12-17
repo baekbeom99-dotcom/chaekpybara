@@ -19,7 +19,17 @@ export function ReadingStage({
   onFinish,
 }: ReadingStageProps) {
   const isAway = session.status === 'PAUSED_AWAY';
-  const isWarnNoise = noise.severity === 'WARNING';
+  const isWarnNoise = noise.severity !== 'QUIET';
+  const isHighNoise = noise.severity === 'EXIT_TRIGGERED';
+
+  const peakTimeLabel = session.peakNoiseTime
+    ? new Date(session.peakNoiseTime).toLocaleTimeString('ko-KR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      })
+    : '';
 
   const barColor =
     noise.level >= noise.exitThreshold
@@ -70,7 +80,10 @@ export function ReadingStage({
         ) : isWarnNoise ? (
           <div className="notice-banner notice-banner--warn" role="status">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <AlertTriangle size={18} /> 평균 소리 크기({noise.baselineAverage})보다 커요. 쉿, 조용히 읽어 볼까요?
+              <AlertTriangle size={18} />{' '}
+              {isHighNoise
+                ? `큰 소리가 감지되었어요! 최고 소음(${session.peakNoise})이 기록되었어요.`
+                : `평균 소리 크기(${noise.baselineAverage})보다 커요. 쉿, 조용히 읽어 볼까요?`}
             </span>
             <span>경고 {session.noiseWarningCount}회</span>
           </div>
@@ -129,18 +142,21 @@ export function ReadingStage({
               style={{ left: `${noise.warningThreshold}%`, backgroundColor: '#e67700' }}
               title={`경고 기준 (${noise.warningThreshold})`}
             />
-            <div
-              className="noise-marker"
-              style={{ left: `${noise.exitThreshold}%`, backgroundColor: '#ef4444' }}
-              title={`퇴장 기준 (${noise.exitThreshold})`}
-            />
+            {session.peakNoise > 0 && (
+              <div
+                className="noise-marker"
+                style={{ left: `${Math.min(100, session.peakNoise)}%`, backgroundColor: '#ef4444' }}
+                title={`최고 소음 (${session.peakNoise})`}
+              />
+            )}
           </div>
 
           <div className="noise-legend">
             <span>평균 {noise.baselineAverage}</span>
             <span style={{ color: '#c25e00' }}>경고 {noise.warningThreshold}</span>
-            <span style={{ color: '#dc2626' }}>
-              퇴장 {noise.exitThreshold} (최고 {session.peakNoise})
+            <span style={{ color: '#dc2626', fontWeight: 800 }}>
+              최고 소음 {session.peakNoise}
+              {peakTimeLabel ? ` (${peakTimeLabel})` : ''}
             </span>
           </div>
         </div>
