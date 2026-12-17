@@ -64,11 +64,16 @@ describe('headPose', () => {
     expect(result.isReadingPosture).toBe(true);
   });
 
-  it('marks looking far sideways as non-reading posture', () => {
-    const turnedMatrix = makeColumnMajorRotationMatrix(48, 0, 0);
-    const result = evaluateHeadPose(turnedMatrix, DEFAULT_APP_SETTINGS);
-    expect(result.hasFace).toBe(true);
-    expect(result.isReadingPosture).toBe(false);
+  it('marks looking sideways (left or right beyond maxYawDeg) as non-reading posture', () => {
+    const turnedRight = makeColumnMajorRotationMatrix(25, 0, 0);
+    const rightResult = evaluateHeadPose(turnedRight, DEFAULT_APP_SETTINGS);
+    expect(rightResult.hasFace).toBe(true);
+    expect(rightResult.isReadingPosture).toBe(false);
+
+    const turnedLeft = makeColumnMajorRotationMatrix(-25, 0, 0);
+    const leftResult = evaluateHeadPose(turnedLeft, DEFAULT_APP_SETTINGS);
+    expect(leftResult.hasFace).toBe(true);
+    expect(leftResult.isReadingPosture).toBe(false);
   });
 
   it('marks missing face matrix as non-reading posture', () => {

@@ -44,13 +44,14 @@ export interface AppSettings {
   hmacSecret: string;
   teacherPin: string;
   eventTitle: string;
+  settingsSchemaVersion?: number;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  pointsPerMinute: 10,
-  awayGraceMs: 1500,
+  pointsPerMinute: 100,
+  awayGraceMs: 1000,
   resumeStabilityMs: 400,
-  maxYawDeg: 32,
+  maxYawDeg: 20,
   minPitchDeg: -42,
   maxPitchDeg: 26,
   noiseWarningOffset: 12,
@@ -72,6 +73,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hmacSecret: 'BOOK-FESTIVAL-2026-KEY',
   teacherPin: '7414',
   eventTitle: '2026 독서의 달 · 책피바라',
+  settingsSchemaVersion: 2,
 };
 
 export interface NoiseSampleResult {

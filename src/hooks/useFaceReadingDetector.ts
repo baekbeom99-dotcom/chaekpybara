@@ -133,6 +133,16 @@ export function useFaceReadingDetector(
         }
         lastVideoTimeRef.current = video.currentTime;
 
+        const vw = video.videoWidth || 480;
+        const vh = video.videoHeight || 360;
+        const scale = Math.min(1, 480 / Math.max(vw, vh));
+        const targetW = Math.max(160, Math.round(vw * scale));
+        const targetH = Math.max(160, Math.round(vh * scale));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);

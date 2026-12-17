@@ -194,13 +194,13 @@ button {
   box-shadow: 5px 5px 12px rgba(239, 68, 68, 0.28), -4px -4px 10px #ffffff;
 }
 
-/* Landscape Reading Grid: Large Camera Left + Points & Noise Right */
+/* Large Camera Priority + Compact Info Dock */
 .reading-grid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 14px;
 }
 
 .camera-stage-card,
@@ -215,33 +215,34 @@ button {
 .camera-stage-card {
   display: flex;
   flex-direction: column;
-  padding: 18px 20px;
-  gap: 14px;
+  padding: 12px 14px;
+  gap: 10px;
   min-height: 0;
+  border-radius: 26px;
 }
 
 .camera-stage-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .student-chip {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-family: var(--font-cute);
-  font-size: 1.3rem;
+  font-size: 1.08rem;
 }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
+  gap: 6px;
+  padding: 6px 12px;
   border-radius: 999px;
-  font-size: 0.94rem;
+  font-size: 0.82rem;
   font-weight: 700;
   box-shadow: var(--neu-inset-sm);
 }
@@ -261,10 +262,10 @@ button {
   flex: 1;
   min-height: 0;
   width: 100%;
-  border-radius: 24px;
+  border-radius: 20px;
   overflow: hidden;
   background: #1d2233;
-  padding: 7px;
+  padding: 4px;
   box-shadow: var(--neu-inset);
 }
 
@@ -275,7 +276,7 @@ button {
 .camera-video {
   width: 100%;
   height: 100%;
-  border-radius: 19px;
+  border-radius: 17px;
   object-fit: cover;
   transform: scaleX(-1);
   display: block;
@@ -283,48 +284,55 @@ button {
 
 .camera-overlay-chip {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
-  padding: 8px 16px;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(42, 44, 65, 0.8);
+  background: rgba(42, 44, 65, 0.82);
   color: #ffffff;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 700;
   backdrop-filter: blur(6px);
 }
 
-/* Right dock: Points + Time + Noise */
+/* Compact dock: Points + Time + Noise */
 .sensor-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 20px 22px;
-  gap: 14px;
+  padding: 12px 14px;
+  gap: 10px;
   min-height: 0;
+  border-radius: 26px;
 }
 
-.points-hero-well {
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: var(--bg-inset);
-  box-shadow: var(--neu-inset);
+.sensor-compact-grid {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
+.points-hero-well {
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--bg-inset);
+  box-shadow: var(--neu-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .points-hero-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .points-hero-value {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(2.5rem, 4.4vw, 3.6rem);
+  font-size: clamp(1.65rem, 2.6vw, 2.2rem);
   font-weight: 700;
   line-height: 1;
   color: var(--accent-reading);
@@ -334,13 +342,13 @@ button {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .timer-digits {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(1.95rem, 3vw, 2.55rem);
+  font-size: clamp(1.25rem, 2vw, 1.7rem);
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -352,7 +360,7 @@ button {
 }
 
 .sub-stat {
-  font-size: 0.88rem;
+  font-size: 0.74rem;
   color: var(--ink-muted);
   font-weight: 700;
 }
@@ -384,12 +392,18 @@ button {
   color: #b91c1c;
 }
 
+.reading-stage-banner {
+  padding: 7px 12px;
+  border-radius: 14px;
+  font-size: 0.8rem;
+}
+
 .noise-meter-box {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px;
-  border-radius: 22px;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 18px;
   background: var(--bg-elevated);
   box-shadow: var(--neu-raised-sm);
   border: 2px solid rgba(255, 255, 255, 0.72);
@@ -399,13 +413,13 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.92rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 
 .noise-bar-track {
   position: relative;
-  height: 20px;
+  height: 13px;
   border-radius: 999px;
   background: var(--bg-inset);
   box-shadow: var(--neu-inset-sm);
@@ -429,20 +443,21 @@ button {
 .noise-legend {
   display: flex;
   justify-content: space-between;
-  font-size: 0.78rem;
+  gap: 4px;
+  font-size: 0.7rem;
   color: var(--ink-muted);
   font-weight: 700;
 }
 
 .finish-btn {
   width: 100%;
-  padding: 16px 18px;
-  border-radius: 20px;
+  padding: 12px 14px;
+  border-radius: 16px;
   border: 2px solid rgba(255, 255, 255, 0.45);
   background: linear-gradient(135deg, #434766 0%, #2a2c41 100%);
   color: #ffffff;
   font-family: var(--font-cute);
-  font-size: 1.12rem;
+  font-size: 0.96rem;
   box-shadow: 6px 6px 14px var(--neu-dark), -5px -5px 12px var(--neu-light);
   display: inline-flex;
   align-items: center;
@@ -960,27 +975,42 @@ button {
 
   .reading-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(280px, 1.25fr) auto;
-    gap: 14px;
-  }
-
-  .camera-stage-card {
-    padding: 14px 16px;
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: 10px;
   }
 
-  .sensor-card {
-    padding: 16px 18px;
-    gap: 12px;
-  }
-
-  .points-hero-well {
-    padding: 14px 16px;
+  .camera-stage-card {
+    padding: 10px 12px;
     gap: 8px;
   }
 
+  .camera-hero-box {
+    min-height: clamp(320px, 56dvh, 720px);
+  }
+
+  .sensor-card {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .sensor-compact-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .points-hero-well {
+    padding: 10px 12px;
+    gap: 4px;
+  }
+
   .points-hero-value {
-    font-size: clamp(2.1rem, 6vw, 2.9rem);
+    font-size: clamp(1.35rem, 4.2vw, 1.9rem);
+  }
+
+  .timer-digits {
+    font-size: clamp(1.15rem, 3.6vw, 1.55rem);
   }
 
   .kiosk-store-grid {

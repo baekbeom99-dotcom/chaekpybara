@@ -10,7 +10,7 @@ describe('syncQueue', () => {
       studentName: '강다은',
       seatLabel: 'B-05',
       noiseBaseline: 28,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T03:00:00.000Z',
     });
     const p1 = buildCheckpointPayload(session);
@@ -25,7 +25,7 @@ describe('syncQueue', () => {
 
     expect(queue).toHaveLength(1);
     expect(queue[0].seq).toBe(2);
-    expect(queue[0].points).toBe(5);
+    expect(queue[0].points).toBe(50);
   });
 
   it('retains failed items when flushQueue encounters a network failure', async () => {
@@ -34,7 +34,7 @@ describe('syncQueue', () => {
       studentName: '하나',
       seatLabel: '1',
       noiseBaseline: 25,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T03:00:00.000Z',
     });
     const s2 = createReadingSession({
@@ -42,7 +42,7 @@ describe('syncQueue', () => {
       studentName: '둘',
       seatLabel: '2',
       noiseBaseline: 25,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T03:00:00.000Z',
     });
 

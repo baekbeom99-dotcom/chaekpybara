@@ -42,7 +42,8 @@ describe('ReadingStage', () => {
     );
 
     expect(screen.getByText('01:05')).toBeTruthy();
-    expect(screen.getByText(/화면 테두리 붉은색 표시 중/)).toBeTruthy();
+    expect(screen.getByText(/고개를 좌우로 돌리거나 자리를 비워 독서가 중단되었어요/)).toBeTruthy();
+    expect(screen.getByText(/붉은 테두리/)).toBeTruthy();
   });
 
   it('displays peak noise prominently without exit wording even on high noise', () => {

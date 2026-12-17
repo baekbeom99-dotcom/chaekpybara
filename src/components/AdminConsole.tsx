@@ -798,6 +798,10 @@ export function AdminConsole({
                   <label className="field-label">고음 강조 기준(0~100)</label>
                   <input type="number" className="text-input" value={draft.noiseExitThreshold} onChange={(e) => setDraft({ ...draft, noiseExitThreshold: Number(e.target.value) })} />
                 </div>
+                <div className="field-group">
+                  <label className="field-label">좌우 회전 허용 각도(°)</label>
+                  <input type="number" min={10} max={45} className="text-input" value={draft.maxYawDeg} onChange={(e) => setDraft({ ...draft, maxYawDeg: Number(e.target.value) })} />
+                </div>
                 <div className="field-group" style={{ gridColumn: '1 / -1' }}>
                   <label className="field-label">QR 서명 비밀키</label>
                   <input className="text-input" value={draft.hmacSecret} onChange={(e) => setDraft({ ...draft, hmacSecret: e.target.value })} />

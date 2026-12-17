@@ -519,6 +519,7 @@ export function StudentKiosk({
           session={session}
           pose={faceDetector.pose}
           noise={noiseMonitor.noise}
+          maxYawDeg={settings.maxYawDeg}
           attachVideoElement={faceDetector.attachVideoElement}
           onFinish={() => void handleFinishReading()}
         />

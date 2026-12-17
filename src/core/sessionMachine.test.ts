@@ -23,22 +23,22 @@ describe('sessionMachine', () => {
       studentName: '김하늘',
       seatLabel: 'A-03',
       noiseBaseline: 28,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T01:00:00.000Z',
     });
 
-    // 6s reading -> 1 point
+    // 6s reading -> 10 points
     session = tickReadingMotion(session, true, 6000, '2026-11-20T01:00:06.000Z', DEFAULT_APP_SETTINGS);
     expect(session.status).toBe('READING');
     expect(session.activeReadingMs).toBe(6000);
-    expect(session.points).toBe(1);
+    expect(session.points).toBe(10);
 
-    // Brief 500ms look away (< 1500ms grace) stays READING
+    // Brief 500ms look away (< 1000ms grace) stays READING
     session = tickReadingMotion(session, false, 500, '2026-11-20T01:00:06.500Z', DEFAULT_APP_SETTINGS);
     expect(session.status).toBe('READING');
 
-    // Another 1100ms away -> total 1600ms >= 1500ms -> PAUSED_AWAY
-    session = tickReadingMotion(session, false, 1100, '2026-11-20T01:00:07.600Z', DEFAULT_APP_SETTINGS);
+    // Another 600ms away -> total 1100ms >= 1000ms -> PAUSED_AWAY
+    session = tickReadingMotion(session, false, 600, '2026-11-20T01:00:07.100Z', DEFAULT_APP_SETTINGS);
     expect(session.status).toBe('PAUSED_AWAY');
 
     const frozenMs = session.activeReadingMs;
@@ -58,12 +58,12 @@ describe('sessionMachine', () => {
       studentName: '박서준',
       seatLabel: 'B-01',
       noiseBaseline: 30,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T01:00:00.000Z',
     });
 
     session = tickReadingMotion(session, true, 60_000, '2026-11-20T01:01:00.000Z', DEFAULT_APP_SETTINGS);
-    expect(session.points).toBe(10);
+    expect(session.points).toBe(100);
 
     session = applyNoiseEvaluation(
       session,
@@ -84,7 +84,7 @@ describe('sessionMachine', () => {
     expect(session.peakNoise).toBe(84);
     expect(session.peakNoiseTime).toBe('2026-11-20T01:01:05.000Z');
     expect(session.noiseWarningCount).toBe(1);
-    expect(session.points).toBe(10);
+    expect(session.points).toBe(100);
   });
 
   it('finalizes session on finishSession', () => {
@@ -93,13 +93,13 @@ describe('sessionMachine', () => {
       studentName: '이지우',
       seatLabel: 'C-02',
       noiseBaseline: 25,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T01:00:00.000Z',
     });
     session = tickReadingMotion(session, true, 30_000, '2026-11-20T01:00:30.000Z', DEFAULT_APP_SETTINGS);
     const done = finishSession(session, '2026-11-20T01:00:31.000Z');
     expect(done.status).toBe('FINISHED');
     expect(done.endedAt).toBe('2026-11-20T01:00:31.000Z');
-    expect(done.points).toBe(5);
+    expect(done.points).toBe(50);
   });
 });

@@ -10,7 +10,7 @@ describe('qrReceipt', () => {
       studentName: '최유진',
       seatLabel: 'D-04',
       noiseBaseline: 26,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T02:00:00.000Z',
     });
     session = tickReadingMotion(session, true, 120_000, '2026-11-20T02:02:00.000Z', DEFAULT_APP_SETTINGS);
@@ -22,7 +22,7 @@ describe('qrReceipt', () => {
 
     expect(verified.valid).toBe(true);
     if (verified.valid) {
-      expect(verified.receipt.pts).toBe(20);
+      expect(verified.receipt.pts).toBe(200);
       expect(verified.receipt.name).toBe('최유진');
     }
   });
@@ -33,7 +33,7 @@ describe('qrReceipt', () => {
       studentName: '정민호',
       seatLabel: 'A-01',
       noiseBaseline: 25,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-11-20T02:00:00.000Z',
     });
     session = tickReadingMotion(session, true, 60_000, '2026-11-20T02:01:00.000Z', DEFAULT_APP_SETTINGS);

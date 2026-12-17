@@ -14,11 +14,11 @@ describe('KioskStorefront', () => {
       studentName: '최유진',
       seatLabel: '',
       noiseBaseline: 25,
-      pointsPerMinute: 10,
+      pointsPerMinute: 100,
       nowIso: '2026-12-09T11:00:00.000Z',
     });
     session = tickReadingMotion(session, true, 120_000, '2026-12-09T11:02:00.000Z', DEFAULT_APP_SETTINGS);
-    session = finishSession(session, '2026-12-09T11:02:01.000Z'); // 20P
+    session = finishSession(session, '2026-12-09T11:02:01.000Z'); // 200P
 
     const localSettings = { ...DEFAULT_APP_SETTINGS, firebaseConfig: null };
     const signed = await createSignedQrReceipt(session, localSettings.hmacSecret);
@@ -48,7 +48,7 @@ describe('KioskStorefront', () => {
     fireEvent.click(screen.getByRole('button', { name: '코드 적용' }));
 
     await waitFor(() => expect(screen.getByText(/최유진 학생, 15 P 사용!/)).toBeTruthy());
-    expect(screen.getByText('5 P', { selector: '.stat-tile__value' })).toBeTruthy();
+    expect(screen.getByText('185 P', { selector: '.stat-tile__value' })).toBeTruthy();
     expect(onCatalogUpdated).toHaveBeenCalledTimes(1);
   });
 });

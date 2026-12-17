@@ -49,9 +49,23 @@ export async function loadSettings(): Promise<AppSettings> {
   const saved = db
     ? ((await db.get(STORE_KV, KEY_SETTINGS)) as Partial<AppSettings> | undefined)
     : (memoryKv.get(KEY_SETTINGS) as Partial<AppSettings> | undefined);
+  const needsV2Upgrade = !saved?.settingsSchemaVersion || saved.settingsSchemaVersion < 2;
   return {
     ...DEFAULT_APP_SETTINGS,
     ...(saved ?? {}),
+    pointsPerMinute:
+      needsV2Upgrade && (!saved?.pointsPerMinute || saved.pointsPerMinute === 10)
+        ? DEFAULT_APP_SETTINGS.pointsPerMinute
+        : (saved?.pointsPerMinute ?? DEFAULT_APP_SETTINGS.pointsPerMinute),
+    maxYawDeg:
+      needsV2Upgrade && (!saved?.maxYawDeg || saved.maxYawDeg === 32)
+        ? DEFAULT_APP_SETTINGS.maxYawDeg
+        : (saved?.maxYawDeg ?? DEFAULT_APP_SETTINGS.maxYawDeg),
+    awayGraceMs:
+      needsV2Upgrade && (!saved?.awayGraceMs || saved.awayGraceMs === 1500)
+        ? DEFAULT_APP_SETTINGS.awayGraceMs
+        : (saved?.awayGraceMs ?? DEFAULT_APP_SETTINGS.awayGraceMs),
+    settingsSchemaVersion: DEFAULT_APP_SETTINGS.settingsSchemaVersion,
     firebaseConfig: saved?.firebaseConfig ?? DEFAULT_APP_SETTINGS.firebaseConfig,
     teacherPin:
       !saved?.teacherPin || saved.teacherPin === '1234'
