@@ -251,11 +251,17 @@ export function AdminConsole({
       },
       { allowNoCorsFallback: false }
     );
-    setSnapTestMsg(
-      res.ok
-        ? '성공! Google Drive 내 [독서행사_스냅샷] 폴더에 테스트 이미지가 저장되었습니다.'
-        : `업로드 실패: ${res.error ?? 'URL과 배포 권한("모든 사용자")을 확인하세요.'}`
-    );
+    if (res.ok) {
+      const nextDraft = {
+        ...draft,
+        snapshotEnabled: true,
+      };
+      setDraft(nextDraft);
+      await onSaveSettings(nextDraft);
+      setSnapTestMsg('성공! Google Drive 저장 및 Firebase 전체 태블릿 설정 반영까지 완료되었습니다.');
+    } else {
+      setSnapTestMsg(`업로드 실패: ${res.error ?? 'URL과 배포 권한("모든 사용자")을 확인하세요.'}`);
+    }
   };
 
   const handleSaveAllSettings = async () => {

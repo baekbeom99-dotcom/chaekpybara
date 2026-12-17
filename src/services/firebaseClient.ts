@@ -144,6 +144,12 @@ export async function fetchEventSettings(
     const db = await getFirestoreInstance(config);
     const snap = await getDoc(settingsDocRef(db, eventId));
     if (!snap.exists()) {
+      if (localSettings.snapshotWebhookUrl.trim()) {
+        await setDoc(settingsDocRef(db, eventId), {
+          ...extractSharedSettings(localSettings),
+          updatedAt: new Date().toISOString(),
+        });
+      }
       return localSettings;
     }
     const remote = snap.data() as Partial<SharedEventSettings>;
