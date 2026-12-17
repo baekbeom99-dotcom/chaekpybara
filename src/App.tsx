@@ -5,7 +5,9 @@ import { usePwaManager } from './hooks/usePwaManager';
 import {
   deleteStudentAdmin,
   fetchAllStudents,
+  fetchEventSettings,
   fetchKioskCatalog,
+  saveEventSettings,
   saveKioskCatalog,
   saveStudentAdmin,
 } from './services/firebaseClient';
@@ -51,7 +53,8 @@ export function App() {
         loadLocalStudents(),
         loadLocalCatalog(),
       ]);
-      setSettings(s);
+      const syncedSettings = await fetchEventSettings(s.firebaseConfig, s.eventId, s);
+      setSettings(syncedSettings);
       setInitialSession(sess);
       setInitialQueue(queue);
       setStudents(localStudents);
@@ -101,6 +104,7 @@ export function App() {
   const handleUpdateSettings = async (next: AppSettings) => {
     setSettings(next);
     await saveSettings(next);
+    await saveEventSettings(next);
   };
 
   const handleSaveStudent = async (student: StudentRecord) => {

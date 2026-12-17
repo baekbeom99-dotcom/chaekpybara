@@ -19,7 +19,7 @@ import { useFaceReadingDetector } from '../hooks/useFaceReadingDetector';
 import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebaseClient';
-import { uploadSnapshotToDrive } from '../services/driveSnapshotClient';
+import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import {
   loadRecentStudentNames,
   recordRecentStudentName,
@@ -238,6 +238,7 @@ export function StudentKiosk({
   }, [flushPendingSync, hasFirebase]);
 
   // Periodic lightweight camera snapshot -> Google Drive upload (when enabled in Admin)
+  const captureSnapshot = faceDetector.captureSnapshot;
   useEffect(() => {
     if (
       !session ||
@@ -251,15 +252,17 @@ export function StudentKiosk({
     const sendSnapshot = () => {
       const cur = sessionRef.current;
       if (!cur || (cur.status !== 'READING' && cur.status !== 'PAUSED_AWAY')) return;
-      const imageBase64 = faceDetector.captureSnapshot();
+      const imageBase64 = captureSnapshot();
       if (!imageBase64) return;
+      const capturedAt = new Date().toISOString();
       void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
         eventId: settings.eventId,
         studentName: cur.studentName,
         sessionId: cur.sessionId,
         status: cur.status,
-        capturedAt: new Date().toISOString(),
+        capturedAt,
         imageBase64,
+        fileName: buildSnapshotFilename(cur.studentName, capturedAt),
       });
     };
 
@@ -272,7 +275,7 @@ export function StudentKiosk({
       window.clearInterval(snapTimer);
     };
   }, [
-    faceDetector,
+    captureSnapshot,
     session?.sessionId,
     session?.status,
     settings.eventId,
@@ -385,6 +388,21 @@ export function StudentKiosk({
 
   const handleFinishReading = async () => {
     if (!sessionRef.current) return;
+    if (settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()) {
+      const finalSnap = captureSnapshot();
+      if (finalSnap) {
+        const nowIso = new Date().toISOString();
+        void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+          eventId: settings.eventId,
+          studentName: sessionRef.current.studentName,
+          sessionId: sessionRef.current.sessionId,
+          status: 'FINISHED',
+          capturedAt: nowIso,
+          imageBase64: finalSnap,
+          fileName: buildSnapshotFilename(`${sessionRef.current.studentName}_완료`, nowIso),
+        });
+      }
+    }
     const done = finishSession(sessionRef.current, new Date().toISOString());
     stopSensors();
     setSchedulePausedReason(null);

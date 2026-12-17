@@ -239,14 +239,18 @@ export function AdminConsole({
     // Tiny 1x1 white JPEG base64 for connection test
     const tinyJpgBase64 =
       '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
-    const res = await uploadSnapshotToDrive(draft.snapshotWebhookUrl, {
-      eventId: draft.eventId,
-      studentName: '연결테스트',
-      sessionId: 'TEST',
-      status: 'READING',
-      capturedAt: new Date().toISOString(),
-      imageBase64: tinyJpgBase64,
-    });
+    const res = await uploadSnapshotToDrive(
+      draft.snapshotWebhookUrl,
+      {
+        eventId: draft.eventId,
+        studentName: '연결테스트',
+        sessionId: 'TEST',
+        status: 'READING',
+        capturedAt: new Date().toISOString(),
+        imageBase64: tinyJpgBase64,
+      },
+      { allowNoCorsFallback: false }
+    );
     setSnapTestMsg(
       res.ok
         ? '성공! Google Drive 내 [독서행사_스냅샷] 폴더에 테스트 이미지가 저장되었습니다.'
@@ -628,8 +632,23 @@ export function AdminConsole({
             <div>
               <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Google Drive 스냅샷 자동 업로드</h3>
               <p style={{ margin: '6px 0 0', fontSize: '0.9rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-                학생 카메라가 작동하는 동안 주기적으로 저용량 JPEG(`480×360`) 스냅샷을 촬영해 교사 Google Drive의 `독서행사_스냅샷` 폴더에 저장합니다.
+                학생 카메라가 작동하는 동안 주기적으로 저용량 JPEG(`480×360`) 스냅샷을 촬영해 교사 Google Drive의 `독서행사_스냅샷` 폴더에 저장합니다. (저장 시 Firebase를 통해 모든 태블릿에 자동 적용됩니다)
               </p>
+            </div>
+
+            <div
+              className={`notice-banner ${
+                draft.snapshotEnabled && draft.snapshotWebhookUrl.trim()
+                  ? 'notice-banner--quiet'
+                  : 'notice-banner--warn'
+              }`}
+              style={{ fontSize: '0.86rem' }}
+            >
+              {!draft.snapshotWebhookUrl.trim()
+                ? '현재 상태: Google Apps Script 웹 앱 URL이 비어 있어 스냅샷이 저장되지 않습니다.'
+                : !draft.snapshotEnabled
+                  ? '현재 상태: URL은 입력되었지만 [업로드 활성화] 체크가 꺼져 있습니다.'
+                  : `현재 상태: 활성화됨 (${Math.max(15, draft.snapshotIntervalSec)}초마다 업로드 · 저장 시 모든 태블릿 공유)`}
             </div>
 
             <div className="stat-tile" style={{ gap: 12 }}>
@@ -666,7 +685,14 @@ export function AdminConsole({
                 className="text-input"
                 placeholder="https://script.google.com/macros/s/.../exec"
                 value={draft.snapshotWebhookUrl}
-                onChange={(e) => setDraft({ ...draft, snapshotWebhookUrl: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDraft({
+                    ...draft,
+                    snapshotWebhookUrl: val,
+                    snapshotEnabled: val.trim().startsWith('https://') ? true : draft.snapshotEnabled,
+                  });
+                }}
               />
             </div>
 

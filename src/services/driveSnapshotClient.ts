@@ -50,27 +50,35 @@ export function captureVideoSnapshotBase64(
   return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : null;
 }
 
+export interface SnapshotUploadOptions {
+  allowNoCorsFallback?: boolean;
+}
+
 /**
  * Uploads a compressed JPEG snapshot to the teacher's Google Apps Script Drive endpoint.
  * Failures are skipped cleanly without queueing large images in memory/storage.
  */
 export async function uploadSnapshotToDrive(
   webhookUrl: string,
-  payload: SnapshotUploadPayload
+  payload: SnapshotUploadPayload,
+  options: SnapshotUploadOptions = {}
 ): Promise<{ ok: boolean; error?: string }> {
   const trimmed = webhookUrl.trim();
   if (!trimmed) {
     return { ok: false, error: 'Google Drive 웹 앱 URL이 설정되지 않았습니다.' };
   }
 
+  const allowNoCorsFallback = options.allowNoCorsFallback ?? true;
+  const fileName = payload.fileName ?? buildSnapshotFilename(payload.studentName, payload.capturedAt);
+  const body = JSON.stringify({ ...payload, fileName });
+
   try {
-    const fileName = payload.fileName ?? buildSnapshotFilename(payload.studentName, payload.capturedAt);
     const response = await fetch(trimmed, {
       method: 'POST',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify({ ...payload, fileName }),
+      body,
     });
 
     if (!response.ok) {
@@ -88,6 +96,21 @@ export async function uploadSnapshotToDrive(
 
     return { ok: true };
   } catch (err) {
+    if (allowNoCorsFallback && trimmed.startsWith('https://script.google.com/')) {
+      try {
+        await fetch(trimmed, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body,
+        });
+        return { ok: true };
+      } catch {
+        // Fall through to error return below
+      }
+    }
     return {
       ok: false,
       error: err instanceof Error ? err.message : '업로드 실패',

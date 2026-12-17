@@ -33,6 +33,24 @@ describe('driveSnapshotClient', () => {
     });
     expect(missingUrl.ok).toBe(false);
 
+    // Fallback to no-cors when Apps Script redirect throws CORS TypeError in background upload
+    const corsFallbackMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', corsFallbackMock);
+
+    const fallbackRes = await uploadSnapshotToDrive('https://script.google.com/macros/s/test/exec', {
+      eventId: 'reading-2026',
+      studentName: '김하늘',
+      sessionId: 'R-1',
+      status: 'READING',
+      capturedAt: '2026-12-10T01:05:30.000Z',
+      imageBase64: 'AAAA',
+    });
+    expect(fallbackRes.ok).toBe(true);
+    expect(corsFallbackMock).toHaveBeenCalledTimes(2);
+
     vi.unstubAllGlobals();
   });
 });

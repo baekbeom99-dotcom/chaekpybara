@@ -20,6 +20,7 @@ import {
 import {
   DEFAULT_KIOSK_PRODUCTS,
   isLegacyDefaultCatalog,
+  type AppSettings,
   type CartItem,
   type CheckpointPayload,
   type FirebaseConfig,
@@ -34,6 +35,7 @@ import {
   loadLocalStudents,
   saveLocalCatalog,
   saveLocalStudent,
+  saveSettings,
 } from './storage';
 
 const APP_NAME = 'reading-event-firestore';
@@ -117,6 +119,69 @@ function studentDocRef(db: Firestore, eventId: string, studentKey: string) {
 
 function catalogDocRef(db: Firestore, eventId: string) {
   return doc(db, 'events', eventId || 'default', 'meta', 'catalog');
+}
+
+function settingsDocRef(db: Firestore, eventId: string) {
+  return doc(db, 'events', eventId || 'default', 'meta', 'settings');
+}
+
+type SharedEventSettings = Omit<AppSettings, 'firebaseConfig' | 'eventId'>;
+
+function extractSharedSettings(settings: AppSettings): SharedEventSettings {
+  const { firebaseConfig: _fb, eventId: _ev, ...shared } = settings;
+  return shared;
+}
+
+export async function fetchEventSettings(
+  config: FirebaseConfig | null,
+  eventId: string,
+  localSettings: AppSettings
+): Promise<AppSettings> {
+  if (!isValidFirebaseConfig(config)) {
+    return localSettings;
+  }
+  try {
+    const db = await getFirestoreInstance(config);
+    const snap = await getDoc(settingsDocRef(db, eventId));
+    if (!snap.exists()) {
+      return localSettings;
+    }
+    const remote = snap.data() as Partial<SharedEventSettings>;
+    const merged: AppSettings = {
+      ...localSettings,
+      ...remote,
+      allowedReadingWindows: Array.isArray(remote.allowedReadingWindows)
+        ? remote.allowedReadingWindows
+        : localSettings.allowedReadingWindows,
+      firebaseConfig: localSettings.firebaseConfig,
+      eventId: localSettings.eventId,
+    };
+    await saveSettings(merged);
+    return merged;
+  } catch {
+    return localSettings;
+  }
+}
+
+export async function saveEventSettings(
+  settings: AppSettings
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidFirebaseConfig(settings.firebaseConfig)) {
+    return { ok: true };
+  }
+  try {
+    const db = await getFirestoreInstance(settings.firebaseConfig);
+    await setDoc(settingsDocRef(db, settings.eventId), {
+      ...extractSharedSettings(settings),
+      updatedAt: new Date().toISOString(),
+    });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Firebase 설정 저장 실패',
+    };
+  }
 }
 
 /**
