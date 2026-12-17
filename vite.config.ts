@@ -32,7 +32,7 @@ export default defineConfig({
         background_color: '#eef4f8',
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
-        orientation: 'landscape',
+        orientation: 'portrait',
         start_url: './',
         scope: './',
         icons: [

@@ -464,7 +464,7 @@ export function AdminConsole({
 
             <form
               onSubmit={handleAddCatalogProduct}
-              style={{ display: 'grid', gridTemplateColumns: '80px 1.6fr 110px 110px auto', gap: 10, alignItems: 'end' }}
+              className="catalog-add-form"
             >
               <div className="field-group">
                 <label className="field-label">이모지</label>
@@ -587,7 +587,7 @@ export function AdminConsole({
       )}
 
       {tab === 'SNAPSHOT' && (
-        <div className="center-stage" style={{ gridTemplateColumns: '0.95fr 1.05fr' }}>
+        <div className="center-stage">
           <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.35rem' }}>Google Drive 스냅샷 자동 업로드</h3>
@@ -680,7 +680,7 @@ export function AdminConsole({
       )}
 
       {tab === 'FIREBASE' && (
-        <div className="center-stage" style={{ gridTemplateColumns: '1.25fr 0.75fr' }}>
+        <div className="center-stage">
           <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
             <h3 style={{ margin: 0 }}>Firebase Firestore 연결 & 행사 설정</h3>
             <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>

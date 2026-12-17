@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminConsole } from './components/AdminConsole';
-import { LandscapeGuard } from './components/LandscapeGuard';
 import { StudentKiosk } from './components/StudentKiosk';
 import { usePwaManager } from './hooks/usePwaManager';
 import {
@@ -137,7 +136,6 @@ export function App() {
 
   return (
     <>
-      <LandscapeGuard />
       {mode === 'STUDENT' ? (
         <StudentKiosk
           settings={settings}

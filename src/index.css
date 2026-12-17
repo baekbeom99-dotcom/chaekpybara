@@ -111,9 +111,10 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   min-height: 48px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .event-badge {
@@ -133,7 +134,8 @@ button {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .pill-btn {
@@ -543,28 +545,6 @@ button {
   cursor: not-allowed;
 }
 
-/* Portrait guard overlay */
-.portrait-guard {
-  display: none;
-}
-
-@media (orientation: portrait) {
-  .portrait-guard {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    background: linear-gradient(160deg, #323652 0%, #24263b 100%);
-    color: #ffffff;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 32px;
-    gap: 18px;
-  }
-}
-
 /* Modal backdrop */
 .modal-backdrop {
   position: fixed;
@@ -936,4 +916,90 @@ button {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.catalog-add-form {
+  display: grid;
+  grid-template-columns: 76px 1.6fr 100px 100px auto;
+  gap: 10px;
+  align-items: end;
+}
+
+/* Tablet Portrait Mode Optimization */
+@media (orientation: portrait), (max-width: 960px) {
+  .kiosk-shell {
+    padding: 14px 16px;
+    border-width: 10px;
+  }
+
+  .panel-card {
+    padding: 20px 22px;
+    border-radius: 26px;
+  }
+
+  .opening-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(250px, 1.2fr) auto;
+    gap: 14px;
+  }
+
+  .opening-welcome-card {
+    gap: 12px;
+    padding: 18px 20px;
+  }
+
+  .opening-welcome-card h1 {
+    font-size: 1.75rem !important;
+  }
+
+  .center-stage {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+    gap: 16px;
+  }
+
+  .reading-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(280px, 1.25fr) auto;
+    gap: 14px;
+  }
+
+  .camera-stage-card {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .sensor-card {
+    padding: 16px 18px;
+    gap: 12px;
+  }
+
+  .points-hero-well {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
+  .points-hero-value {
+    font-size: clamp(2.1rem, 6vw, 2.9rem);
+  }
+
+  .kiosk-store-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(240px, 1.15fr) auto;
+    gap: 14px;
+  }
+
+  .cart-items-scroll {
+    max-height: 180px;
+  }
+
+  .catalog-add-form {
+    grid-template-columns: 70px 1fr;
+  }
+
+  .catalog-edit-row {
+    grid-template-columns: 54px 1fr 78px 78px auto auto;
+    gap: 8px;
+    padding: 10px;
+  }
 }
