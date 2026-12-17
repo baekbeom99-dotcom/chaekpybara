@@ -353,7 +353,11 @@ export function StudentKiosk({
           onOpenAdminPin={() => setShowPinModal(true)}
         />
       ) : (
-        <div className={`kiosk-shell ${isAway ? 'kiosk-shell--away' : ''}`}>
+        <div
+          className={`kiosk-shell ${
+            session && session.status !== 'FINISHED' ? 'kiosk-shell--reading' : ''
+          } ${isAway ? 'kiosk-shell--away' : ''}`}
+        >
           <header className="kiosk-header">
             <div className="event-badge">
               <BookOpen size={18} color="#14966a" />

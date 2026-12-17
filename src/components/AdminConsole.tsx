@@ -279,56 +279,61 @@ export function AdminConsole({
 
   return (
     <div className="kiosk-shell kiosk-shell--scrollable">
-      <header className="kiosk-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button type="button" className="pill-btn" onClick={onBackToStudent}>
-            <ArrowLeft size={16} /> 학생 화면
-          </button>
-          <strong style={{ fontSize: '1.1rem' }}>관리자 모드</strong>
+      <header className="admin-header">
+        <div className="admin-header-top">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="pill-btn" onClick={onBackToStudent}>
+              <ArrowLeft size={16} /> 학생 화면
+            </button>
+            <strong style={{ fontSize: '1.1rem' }}>관리자 모드</strong>
+          </div>
+          <span className="cute-badge-chip">
+            {dataSource === 'firebase' ? 'Firebase 연동됨' : '로컬 모드'} · 학생 {students.length}명
+          </span>
         </div>
 
-        <div className="teacher-tabs">
+        <nav className="teacher-tabs" aria-label="관리자 메뉴">
           <button
             type="button"
             className={`teacher-tab ${tab === 'STUDENTS' ? 'teacher-tab--active' : ''}`}
             onClick={() => setTab('STUDENTS')}
           >
-            <Users size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            학생 독서시간 · 포인트
+            <Users size={15} />
+            <span>학생 현황</span>
           </button>
           <button
             type="button"
             className={`teacher-tab ${tab === 'KIOSK' ? 'teacher-tab--active' : ''}`}
             onClick={() => setTab('KIOSK')}
           >
-            <ShoppingCart size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            키오스크 결제
+            <ShoppingCart size={15} />
+            <span>키오스크 결제</span>
           </button>
           <button
             type="button"
             className={`teacher-tab ${tab === 'CATALOG' ? 'teacher-tab--active' : ''}`}
             onClick={() => setTab('CATALOG')}
           >
-            <Store size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            상품 관리
+            <Store size={15} />
+            <span>상품 관리</span>
           </button>
           <button
             type="button"
             className={`teacher-tab ${tab === 'SNAPSHOT' ? 'teacher-tab--active' : ''}`}
             onClick={() => setTab('SNAPSHOT')}
           >
-            <Camera size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            Drive 스냅샷
+            <Camera size={15} />
+            <span>Drive 스냅샷</span>
           </button>
           <button
             type="button"
             className={`teacher-tab ${tab === 'FIREBASE' ? 'teacher-tab--active' : ''}`}
             onClick={() => setTab('FIREBASE')}
           >
-            <Database size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            Firebase · 설정
+            <Database size={15} />
+            <span>Firebase · 설정</span>
           </button>
-        </div>
+        </nav>
       </header>
 
       {tab === 'KIOSK' && (
@@ -503,7 +508,7 @@ export function AdminConsole({
                   onChange={(e) => setNewProdStock(Number(e.target.value))}
                 />
               </div>
-              <button type="submit" className="pill-btn pill-btn--pink" style={{ height: 48 }}>
+              <button type="submit" className="pill-btn pill-btn--pink catalog-add-submit" style={{ height: 48 }}>
                 <Plus size={16} /> 추가
               </button>
             </form>
@@ -512,8 +517,8 @@ export function AdminConsole({
               {catalogDraft.map((item, idx) => (
                 <div key={item.id} className="catalog-edit-row">
                   <input
-                    className="text-input"
-                    style={{ width: 64, textAlign: 'center', padding: '10px 8px' }}
+                    className="text-input catalog-emoji-input"
+                    aria-label={`${item.name} 이모지`}
                     value={item.emoji}
                     onChange={(e) => {
                       const next = [...catalogDraft];
@@ -522,7 +527,8 @@ export function AdminConsole({
                     }}
                   />
                   <input
-                    className="text-input"
+                    className="text-input catalog-name-input"
+                    aria-label={`${item.name} 상품명`}
                     value={item.name}
                     onChange={(e) => {
                       const next = [...catalogDraft];
@@ -530,55 +536,59 @@ export function AdminConsole({
                       setCatalogDraft(next);
                     }}
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="number"
-                      min={1}
-                      className="text-input"
-                      style={{ width: 92 }}
-                      value={item.price}
-                      onChange={(e) => {
-                        const next = [...catalogDraft];
-                        next[idx] = { ...item, price: Math.max(1, Number(e.target.value)) };
-                        setCatalogDraft(next);
-                      }}
-                    />
-                    <span className="field-label">P</span>
+                  <div className="catalog-edit-controls">
+                    <div className="catalog-num-group">
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label={`${item.name} 가격`}
+                        className="text-input"
+                        value={item.price}
+                        onChange={(e) => {
+                          const next = [...catalogDraft];
+                          next[idx] = { ...item, price: Math.max(1, Number(e.target.value)) };
+                          setCatalogDraft(next);
+                        }}
+                      />
+                      <span className="field-label">P</span>
+                    </div>
+                    <div className="catalog-num-group">
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`${item.name} 수량`}
+                        className="text-input"
+                        value={item.stock}
+                        onChange={(e) => {
+                          const next = [...catalogDraft];
+                          next[idx] = { ...item, stock: Math.max(0, Number(e.target.value)) };
+                          setCatalogDraft(next);
+                        }}
+                      />
+                      <span className="field-label">개</span>
+                    </div>
+                    <div className="catalog-edit-actions">
+                      <button
+                        type="button"
+                        className={`pill-btn ${item.enabled ? 'pill-btn--primary' : ''}`}
+                        onClick={() => {
+                          const next = [...catalogDraft];
+                          next[idx] = { ...item, enabled: !item.enabled };
+                          setCatalogDraft(next);
+                        }}
+                      >
+                        {item.enabled ? '판매중' : '숨김'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        aria-label={`${item.name} 삭제`}
+                        onClick={() => setCatalogDraft(catalogDraft.filter((p) => p.id !== item.id))}
+                      >
+                        <Trash2 size={15} color="#ef4444" />
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="number"
-                      min={0}
-                      className="text-input"
-                      style={{ width: 92 }}
-                      value={item.stock}
-                      onChange={(e) => {
-                        const next = [...catalogDraft];
-                        next[idx] = { ...item, stock: Math.max(0, Number(e.target.value)) };
-                        setCatalogDraft(next);
-                      }}
-                    />
-                    <span className="field-label">개</span>
-                  </div>
-                  <button
-                    type="button"
-                    className={`pill-btn ${item.enabled ? 'pill-btn--primary' : ''}`}
-                    onClick={() => {
-                      const next = [...catalogDraft];
-                      next[idx] = { ...item, enabled: !item.enabled };
-                      setCatalogDraft(next);
-                    }}
-                  >
-                    {item.enabled ? '판매중' : '숨김'}
-                  </button>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    aria-label={`${item.name} 삭제`}
-                    onClick={() => setCatalogDraft(catalogDraft.filter((p) => p.id !== item.id))}
-                  >
-                    <Trash2 size={15} color="#ef4444" />
-                  </button>
                 </div>
               ))}
             </div>
@@ -652,7 +662,7 @@ export function AdminConsole({
           </section>
 
           <section className="panel-card" style={{ justifyContent: 'flex-start' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <h3 style={{ margin: 0, fontSize: '1.25rem' }}>Google Apps Script 설치 코드</h3>
               <button
                 type="button"
@@ -689,10 +699,11 @@ export function AdminConsole({
 
             <div className="field-group">
               <label className="field-label">firebaseConfig 빠른 붙여넣기 (JSON 또는 JS 코드)</label>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'stretch' }}>
                 <textarea
                   rows={3}
                   className="text-input"
+                  style={{ flex: '1 1 220px' }}
                   placeholder={`const firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  appId: "..."\n};`}
                   value={firebasePaste}
                   onChange={(e) => setFirebasePaste(e.target.value)}
@@ -703,7 +714,7 @@ export function AdminConsole({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="admin-form-grid-2">
               <div className="field-group">
                 <label className="field-label">projectId</label>
                 <input
@@ -773,7 +784,7 @@ export function AdminConsole({
                 <SlidersHorizontal size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                 포인트·모션·소음·PIN 세부 설정 열기
               </summary>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 12 }}>
+              <div className="admin-form-grid-3" style={{ marginTop: 12 }}>
                 <div className="field-group">
                   <label className="field-label">행사 제목</label>
                   <input className="text-input" value={draft.eventTitle} onChange={(e) => setDraft({ ...draft, eventTitle: e.target.value })} />
@@ -834,7 +845,7 @@ export function AdminConsole({
       {selectedStudent && (
         <div className="modal-backdrop" onClick={() => setSelectedKey(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.5rem' }}>{selectedStudent.studentName}</h2>
                 <span style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', fontWeight: 700 }}>
@@ -846,7 +857,7 @@ export function AdminConsole({
               </button>
             </div>
 
-            <div className="peak-stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <div className="admin-detail-stats">
               <div className="stat-tile">
                 <span className="stat-tile__label">독서 시간</span>
                 <span className="stat-tile__value">
@@ -941,7 +952,7 @@ export function AdminConsole({
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <button type="button" className="pill-btn pill-btn--danger" onClick={() => void handleDeleteSelectedStudent()}>
                 <Trash2 size={15} /> 학생 삭제
               </button>

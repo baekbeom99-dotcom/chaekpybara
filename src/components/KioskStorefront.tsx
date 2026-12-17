@@ -189,15 +189,15 @@ export function KioskStorefront({
 
       <div className="kiosk-store-grid">
         {/* Left: Product Menu Board */}
-        <section className="panel-card" style={{ minHeight: 0, overflowY: 'auto', justifyContent: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <section className="panel-card" style={{ minHeight: 0, justifyContent: 'flex-start' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: '1.45rem' }}>반짝 상점 메뉴판</h2>
               <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.9rem' }}>
                 원하는 상품을 터치해 장바구니에 담아 주세요.
               </p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               {embedded && (
                 <button
                   type="button"
@@ -342,7 +342,7 @@ export function KioskStorefront({
       {showCheckoutQr && (
         <div className="modal-backdrop" onClick={() => setShowCheckoutQr(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.35rem' }}>학생 QR 결제 ({totalCost} P)</h3>
                 <span style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', fontWeight: 600 }}>

@@ -87,14 +87,21 @@ button {
 .kiosk-shell {
   position: relative;
   width: 100%;
-  height: 100dvh;
-  overflow: hidden;
+  min-height: 100dvh;
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   padding: 18px 24px;
   background: var(--bg-canvas);
   transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
   border: 12px solid transparent;
+}
+
+.kiosk-shell--reading {
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .kiosk-shell--away {
@@ -108,26 +115,51 @@ button {
 }
 
 .kiosk-header {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 14px;
-  min-height: 48px;
   margin-bottom: 14px;
+}
+
+.admin-header {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .event-badge {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 18px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  max-width: 100%;
+  padding: 8px 16px;
   background: var(--bg-elevated);
   border: 2px solid rgba(255, 255, 255, 0.72);
   border-radius: 999px;
   box-shadow: var(--neu-raised-sm);
   font-family: var(--font-cute);
-  font-size: 1.02rem;
+  font-size: 1rem;
+  line-height: 1.25;
   color: var(--ink-primary);
 }
 
@@ -136,6 +168,7 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 
 .pill-btn {
@@ -225,6 +258,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -326,7 +360,8 @@ button {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .points-hero-value {
@@ -369,7 +404,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 12px 18px;
   border-radius: 18px;
   font-size: 0.92rem;
@@ -443,8 +479,9 @@ button {
 .noise-legend {
   display: flex;
   justify-content: space-between;
-  gap: 4px;
-  font-size: 0.7rem;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 0.72rem;
   color: var(--ink-muted);
   font-weight: 700;
 }
@@ -623,21 +660,34 @@ button {
 /* Teacher Kiosk */
 .teacher-tabs {
   display: flex;
-  gap: 10px;
+  gap: 10px 12px;
   flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  padding: 4px 2px;
 }
 
 .teacher-tab {
-  padding: 10px 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
   border-radius: 999px;
   border: 2px solid rgba(255, 255, 255, 0.78);
   background: var(--bg-elevated);
   box-shadow: var(--neu-raised-sm);
   font-weight: 700;
   font-size: 0.9rem;
+  line-height: 1.2;
   color: var(--ink-muted);
   white-space: nowrap;
   flex-shrink: 0;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.teacher-tab:active {
+  transform: scale(0.97);
 }
 
 .teacher-tab--active {
@@ -645,6 +695,24 @@ button {
   border-color: rgba(255, 255, 255, 0.35);
   color: #ffffff;
   box-shadow: 5px 5px 12px rgba(42, 44, 65, 0.28), -3px -3px 8px #ffffff;
+}
+
+.admin-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.admin-form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+}
+
+.admin-detail-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
 }
 
 .kiosk-toolbar {
@@ -773,7 +841,7 @@ button {
 .menu-product-card {
   position: relative;
   text-align: center;
-  padding: 18px 14px;
+  padding: 28px 12px 14px;
   border-radius: 24px;
   border: 2px solid rgba(255, 255, 255, 0.85);
   background: var(--bg-elevated);
@@ -874,13 +942,48 @@ button {
 
 .catalog-edit-row {
   display: grid;
-  grid-template-columns: 64px 1.6fr auto auto auto auto;
+  grid-template-columns: 60px minmax(0, 1fr) 118px 118px auto auto;
   gap: 10px;
   align-items: center;
   padding: 10px 14px;
   border-radius: 18px;
   background: var(--bg-inset);
   box-shadow: var(--neu-inset-sm);
+  width: 100%;
+}
+
+.catalog-emoji-input,
+.catalog-name-input {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 10px;
+}
+
+.catalog-emoji-input {
+  text-align: center;
+}
+
+.catalog-num-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.catalog-num-group .text-input {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 8px;
+}
+
+.catalog-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-edit-controls {
+  display: contents;
 }
 
 /* Opening Poster Splash & AI Capybara Avatar Frames */
@@ -935,27 +1038,37 @@ button {
 
 .catalog-add-form {
   display: grid;
-  grid-template-columns: 76px 1.6fr 100px 100px auto;
+  grid-template-columns: 76px minmax(0, 1.6fr) 100px 100px auto;
   gap: 10px;
   align-items: end;
+  width: 100%;
+}
+
+.catalog-add-form .text-input {
+  min-width: 0;
+  width: 100%;
 }
 
 /* Tablet Portrait Mode Optimization */
 @media (orientation: portrait), (max-width: 960px) {
   .kiosk-shell {
-    padding: 14px 16px;
-    border-width: 10px;
+    padding: 12px 14px;
+    border-width: 8px;
   }
 
   .panel-card {
-    padding: 20px 22px;
-    border-radius: 26px;
+    padding: 18px 18px;
+    border-radius: 24px;
   }
 
   .opening-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(250px, 1.2fr) auto;
-    gap: 14px;
+    grid-template-rows: auto auto;
+    gap: 12px;
+  }
+
+  .opening-poster-img {
+    max-height: 46dvh;
   }
 
   .opening-welcome-card {
@@ -964,13 +1077,12 @@ button {
   }
 
   .opening-welcome-card h1 {
-    font-size: 1.75rem !important;
+    font-size: 1.7rem !important;
   }
 
   .center-stage {
     grid-template-columns: 1fr;
-    overflow-y: auto;
-    gap: 16px;
+    gap: 14px;
   }
 
   .reading-grid {
@@ -985,7 +1097,7 @@ button {
   }
 
   .camera-hero-box {
-    min-height: clamp(320px, 56dvh, 720px);
+    min-height: 220px;
   }
 
   .sensor-card {
@@ -1015,21 +1127,69 @@ button {
 
   .kiosk-store-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(240px, 1.15fr) auto;
+    grid-template-rows: auto auto;
     gap: 14px;
   }
 
+  .kiosk-menu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 12px;
+  }
+
   .cart-items-scroll {
-    max-height: 180px;
+    max-height: 220px;
   }
 
   .catalog-add-form {
-    grid-template-columns: 70px 1fr;
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+
+  .catalog-add-submit {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
   }
 
   .catalog-edit-row {
-    grid-template-columns: 54px 1fr 78px 78px auto auto;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .catalog-edit-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 10px;
+    align-items: center;
+  }
+}
+
+@media (max-height: 640px) {
+  .kiosk-shell--reading {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .teacher-tab,
+  .pill-btn {
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
+
+  .peak-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .catalog-edit-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .catalog-edit-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
   }
 }
