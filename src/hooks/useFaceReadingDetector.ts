@@ -250,8 +250,11 @@ export function useFaceReadingDetector(
   }, [stop]);
 
   const captureSnapshot = useCallback(() => {
-    return captureVideoSnapshotBase64(videoRef.current, 480, 360, 0.6);
-  }, []);
+    // Use compact JPEG size on low-spec tablets for fast CPU encoding & reliable Wi-Fi upload
+    return lowPowerMode
+      ? captureVideoSnapshotBase64(videoRef.current, 320, 240, 0.5)
+      : captureVideoSnapshotBase64(videoRef.current, 400, 300, 0.55);
+  }, [lowPowerMode]);
 
   return {
     attachVideoElement,

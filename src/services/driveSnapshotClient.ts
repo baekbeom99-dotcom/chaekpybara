@@ -52,11 +52,42 @@ export function captureVideoSnapshotBase64(
 
 export interface SnapshotUploadOptions {
   allowNoCorsFallback?: boolean;
+  retries?: number;
+  timeoutMs?: number;
+}
+
+async function postOnceWithTimeout(
+  url: string,
+  body: string,
+  mode: RequestMode | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer =
+    controller && timeoutMs > 0
+      ? window.setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+
+  try {
+    return await fetch(url, {
+      method: 'POST',
+      ...(mode ? { mode } : {}),
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
+  }
 }
 
 /**
  * Uploads a compressed JPEG snapshot to the teacher's Google Apps Script Drive endpoint.
- * Failures are skipped cleanly without queueing large images in memory/storage.
+ * Retries transient network/Apps Script concurrency hiccups once cleanly.
  */
 export async function uploadSnapshotToDrive(
   webhookUrl: string,
@@ -69,51 +100,48 @@ export async function uploadSnapshotToDrive(
   }
 
   const allowNoCorsFallback = options.allowNoCorsFallback ?? true;
+  const maxRetries = options.retries ?? (allowNoCorsFallback ? 1 : 0);
+  const timeoutMs = options.timeoutMs ?? 12000;
   const fileName = payload.fileName ?? buildSnapshotFilename(payload.studentName, payload.capturedAt);
   const body = JSON.stringify({ ...payload, fileName });
 
-  try {
-    const response = await fetch(trimmed, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body,
-    });
+  let lastError = '업로드 실패';
 
-    if (!response.ok) {
-      return { ok: false, error: `HTTP ${response.status}` };
-    }
-
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const json = (await response.json()) as { ok?: boolean; error?: string };
-      if (json.ok === false) {
-        return { ok: false, error: json.error || 'Apps Script 오류' };
+      const response = await postOnceWithTimeout(trimmed, body, undefined, timeoutMs);
+
+      if (!response.ok) {
+        lastError = `HTTP ${response.status}`;
+      } else {
+        try {
+          const json = (await response.json()) as { ok?: boolean; error?: string };
+          if (json.ok === false) {
+            lastError = json.error || 'Apps Script 오류';
+          } else {
+            return { ok: true };
+          }
+        } catch {
+          // Ignore opaque/non-JSON responses after Apps Script redirect
+          return { ok: true };
+        }
       }
-    } catch {
-      // Ignore opaque/non-JSON responses after Apps Script redirect
+    } catch (err) {
+      if (allowNoCorsFallback && trimmed.startsWith('https://script.google.com/')) {
+        try {
+          await postOnceWithTimeout(trimmed, body, 'no-cors', timeoutMs);
+          return { ok: true };
+        } catch {
+          // Fall through to retry/error handling
+        }
+      }
+      lastError = err instanceof Error ? err.message : '업로드 실패';
     }
 
-    return { ok: true };
-  } catch (err) {
-    if (allowNoCorsFallback && trimmed.startsWith('https://script.google.com/')) {
-      try {
-        await fetch(trimmed, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
-          },
-          body,
-        });
-        return { ok: true };
-      } catch {
-        // Fall through to error return below
-      }
+    if (attempt < maxRetries) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1200));
     }
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : '업로드 실패',
-    };
   }
+
+  return { ok: false, error: lastError };
 }

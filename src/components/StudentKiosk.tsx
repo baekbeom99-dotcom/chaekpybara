@@ -241,25 +241,31 @@ export function StudentKiosk({
     return () => window.removeEventListener('online', onOnline);
   }, [flushPendingSync, hasFirebase]);
 
-  // Periodic lightweight camera snapshot -> Google Drive upload (when enabled in Admin)
+  // Periodic lightweight camera snapshot -> Google Drive upload (retries initial frame until video is ready)
   const captureSnapshot = faceDetector.captureSnapshot;
   useEffect(() => {
     if (
-      !session ||
-      (session.status !== 'READING' && session.status !== 'PAUSED_AWAY') ||
+      !isSessionActive ||
+      !session?.sessionId ||
       !settings.snapshotEnabled ||
       !settings.snapshotWebhookUrl.trim()
     ) {
       return;
     }
 
-    const sendSnapshot = () => {
+    let cancelled = false;
+    let initialDone = false;
+    let initialAttempts = 0;
+    let retryTimer: number | null = null;
+
+    const sendSnapshot = async (): Promise<boolean> => {
+      if (cancelled) return false;
       const cur = sessionRef.current;
-      if (!cur || (cur.status !== 'READING' && cur.status !== 'PAUSED_AWAY')) return;
+      if (!cur || (cur.status !== 'READING' && cur.status !== 'PAUSED_AWAY')) return false;
       const imageBase64 = captureSnapshot();
-      if (!imageBase64) return;
+      if (!imageBase64) return false;
       const capturedAt = new Date().toISOString();
-      void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+      const res = await uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
         eventId: settings.eventId,
         studentName: cur.studentName,
         sessionId: cur.sessionId,
@@ -268,20 +274,43 @@ export function StudentKiosk({
         imageBase64,
         fileName: buildSnapshotFilename(cur.studentName, capturedAt),
       });
+      return res.ok;
     };
 
-    const initialTimer = window.setTimeout(sendSnapshot, 3000);
+    const runInitialWithRetry = async () => {
+      if (cancelled || initialDone) return;
+      initialAttempts += 1;
+      const ok = await sendSnapshot();
+      if (ok) {
+        initialDone = true;
+        return;
+      }
+      if (!cancelled && initialAttempts < 6) {
+        retryTimer = window.setTimeout(() => {
+          void runInitialWithRetry();
+        }, 2500);
+      }
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      void runInitialWithRetry();
+    }, 2500);
+
     const intervalMs = Math.max(15, settings.snapshotIntervalSec) * 1000;
-    const snapTimer = window.setInterval(sendSnapshot, intervalMs);
+    const snapTimer = window.setInterval(() => {
+      void sendSnapshot();
+    }, intervalMs);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(initialTimer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.clearInterval(snapTimer);
     };
   }, [
     captureSnapshot,
+    isSessionActive,
     session?.sessionId,
-    session?.status,
     settings.eventId,
     settings.snapshotEnabled,
     settings.snapshotIntervalSec,
@@ -392,26 +421,31 @@ export function StudentKiosk({
 
   const handleFinishReading = async () => {
     if (!sessionRef.current) return;
-    if (settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()) {
-      const finalSnap = captureSnapshot();
-      if (finalSnap) {
-        const nowIso = new Date().toISOString();
-        void uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
-          eventId: settings.eventId,
-          studentName: sessionRef.current.studentName,
-          sessionId: sessionRef.current.sessionId,
-          status: 'FINISHED',
-          capturedAt: nowIso,
-          imageBase64: finalSnap,
-          fileName: buildSnapshotFilename(`${sessionRef.current.studentName}_완료`, nowIso),
-        });
-      }
-    }
-    const done = finishSession(sessionRef.current, new Date().toISOString());
+    const currentSession = sessionRef.current;
+    const finalSnap =
+      settings.snapshotEnabled && settings.snapshotWebhookUrl.trim() ? captureSnapshot() : null;
+    const done = finishSession(currentSession, new Date().toISOString());
     stopSensors();
     setSchedulePausedReason(null);
     setSession(done);
     await saveActiveSession(done);
+
+    if (finalSnap) {
+      const nowIso = new Date().toISOString();
+      await Promise.race([
+        uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+          eventId: settings.eventId,
+          studentName: currentSession.studentName,
+          sessionId: currentSession.sessionId,
+          status: 'FINISHED',
+          capturedAt: nowIso,
+          imageBase64: finalSnap,
+          fileName: buildSnapshotFilename(`${currentSession.studentName}_완료`, nowIso),
+        }),
+        new Promise((resolve) => window.setTimeout(resolve, 4000)),
+      ]);
+    }
+
     await enqueueAndFlush(done);
   };
 

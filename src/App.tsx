@@ -63,6 +63,36 @@ export function App() {
     })();
   }, []);
 
+  // Re-sync shared Firebase settings when tablet regains Wi-Fi or wakes from sleep
+  useEffect(() => {
+    if (!loaded) return;
+    const syncRemoteSettings = () => {
+      void fetchEventSettings(settings.firebaseConfig, settings.eventId, settings).then((merged) => {
+        if (
+          merged.snapshotWebhookUrl !== settings.snapshotWebhookUrl ||
+          merged.snapshotEnabled !== settings.snapshotEnabled ||
+          merged.pointsPerMinute !== settings.pointsPerMinute ||
+          merged.settingsSchemaVersion !== settings.settingsSchemaVersion
+        ) {
+          setSettings(merged);
+        }
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncRemoteSettings();
+      }
+    };
+
+    window.addEventListener('online', syncRemoteSettings);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('online', syncRemoteSettings);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [loaded, settings]);
+
   const refreshStudents = useCallback(
     async (targetSettings: AppSettings = settings) => {
       setIsRefreshing(true);

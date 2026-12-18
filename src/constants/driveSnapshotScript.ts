@@ -6,7 +6,10 @@ export const DRIVE_SNAPSHOT_SCRIPT_TEMPLATE = `/**
  * 4) 발급된 웹 앱 URL을 관리자 모드(Firebase · 설정)에 입력
  */
 function doPost(e) {
+  var lock = LockService.getScriptLock();
+  var locked = false;
   try {
+    locked = lock.tryLock(10000);
     var data = JSON.parse(e.postData.contents);
     if (!data.imageBase64) {
       return jsonOut_({ ok: false, error: 'Missing imageBase64' });
@@ -24,6 +27,10 @@ function doPost(e) {
     return jsonOut_({ ok: true, fileId: file.getId(), fileName: file.getName() });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err) });
+  } finally {
+    if (locked) {
+      lock.releaseLock();
+    }
   }
 }
 
