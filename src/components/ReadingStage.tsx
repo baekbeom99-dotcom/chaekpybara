@@ -8,6 +8,7 @@ interface ReadingStageProps {
   pose: HeadPoseResult;
   noise: NoiseSampleResult;
   maxYawDeg?: number;
+  lowPowerMode?: boolean;
   schedulePausedReason?: string | null;
   attachVideoElement: (el: HTMLVideoElement | null) => void;
   onFinish: () => void;
@@ -18,6 +19,7 @@ export function ReadingStage({
   pose,
   noise,
   maxYawDeg = 20,
+  lowPowerMode = false,
   schedulePausedReason = null,
   attachVideoElement,
   onFinish,
@@ -72,7 +74,10 @@ export function ReadingStage({
               <span>{isAway ? '독서 중단 · 시간 정지' : '집중 독서 중'}</span>
             </div>
           </div>
-          <div className="camera-overlay-chip">{poseLabel}</div>
+          <div className="camera-overlay-chip">
+            {poseLabel}
+            {lowPowerMode ? ' · 절전 인식' : ''}
+          </div>
         </div>
 
         {schedulePausedReason ? (

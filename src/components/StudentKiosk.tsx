@@ -91,6 +91,7 @@ export function StudentKiosk({
   sessionRef.current = session;
 
   const prevNoiseSeverityRef = useRef<NoiseSeverity>('QUIET');
+  const lastTickRef = useRef<number>(Date.now());
   const queueRef = useRef(syncQueue);
   queueRef.current = syncQueue;
   const lastSyncedSecRef = useRef<number>(-1);
@@ -133,17 +134,20 @@ export function StudentKiosk({
     void loadRecentStudentNames().then(setRecentNames);
   }, []);
 
-  // Motion & reading timer loop (runs every 200ms during active session)
+  // Motion & wall-clock accurate reading timer loop (500ms tick prevents slow-tablet drift)
+  const isSessionActive = Boolean(
+    session && (session.status === 'READING' || session.status === 'PAUSED_AWAY')
+  );
   useEffect(() => {
-    if (!session || (session.status !== 'READING' && session.status !== 'PAUSED_AWAY')) {
+    if (!isSessionActive) {
       return;
     }
 
-    let lastTick = Date.now();
+    lastTickRef.current = Date.now();
     const timer = window.setInterval(() => {
       const now = Date.now();
-      const dt = now - lastTick;
-      lastTick = now;
+      const dt = Math.min(10_000, Math.max(0, now - lastTickRef.current));
+      lastTickRef.current = now;
 
       const allowedNow =
         timeOverrideUnlocked ||
@@ -169,10 +173,10 @@ export function StudentKiosk({
           settings
         );
       });
-    }, 200);
+    }, 500);
 
     return () => window.clearInterval(timer);
-  }, [session?.status, settings, timeOverrideUnlocked]);
+  }, [isSessionActive, settings, timeOverrideUnlocked]);
 
   // Apply noise updates to session
   useEffect(() => {
@@ -203,7 +207,7 @@ export function StudentKiosk({
       if (sessionRef.current) {
         void saveActiveSession(sessionRef.current);
       }
-    }, 1000);
+    }, 5000);
 
     const syncMs = Math.max(30, settings.checkpointIntervalSec) * 1000;
     const syncTimer = window.setInterval(() => {
@@ -640,6 +644,7 @@ export function StudentKiosk({
           pose={faceDetector.pose}
           noise={noiseMonitor.noise}
           maxYawDeg={settings.maxYawDeg}
+          lowPowerMode={faceDetector.lowPowerMode}
           schedulePausedReason={schedulePausedReason}
           attachVideoElement={faceDetector.attachVideoElement}
           onFinish={() => void handleFinishReading()}

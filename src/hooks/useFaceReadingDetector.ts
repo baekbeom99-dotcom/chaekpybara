@@ -28,17 +28,25 @@ export function useFaceReadingDetector(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastVideoTimeRef = useRef<number>(-1);
+  const avgInferenceMsRef = useRef<number>(0);
+  const consecutiveNoFaceRef = useRef<number>(0);
+  const lastEmittedPoseRef = useRef<HeadPoseResult>(INITIAL_POSE);
+  const runningRef = useRef<boolean>(false);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
   const [isReady, setIsReady] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [lowPowerMode, setLowPowerMode] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4
+  );
   const [error, setError] = useState<string | null>(null);
   const [pose, setPose] = useState<HeadPoseResult>(INITIAL_POSE);
 
   const stop = useCallback(() => {
+    runningRef.current = false;
     if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
+      window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     if (streamRef.current) {
@@ -48,6 +56,9 @@ export function useFaceReadingDetector(
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    avgInferenceMsRef.current = 0;
+    consecutiveNoFaceRef.current = 0;
+    lastEmittedPoseRef.current = INITIAL_POSE;
     setIsReady(false);
     setPose(INITIAL_POSE);
   }, []);
@@ -96,8 +107,9 @@ export function useFaceReadingDetector(
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 640 },
-          height: { ideal: 480 },
+          width: { ideal: 480 },
+          height: { ideal: 360 },
+          frameRate: { ideal: 15, max: 24 },
         },
         audio: false,
       });
@@ -112,46 +124,99 @@ export function useFaceReadingDetector(
 
       if (!canvasRef.current) {
         const offscreen = document.createElement('canvas');
-        offscreen.width = 480;
-        offscreen.height = 360;
+        offscreen.width = 256;
+        offscreen.height = 192;
         canvasRef.current = offscreen;
       }
 
       if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
+        window.clearTimeout(timerRef.current);
       }
+      runningRef.current = true;
 
-      timerRef.current = window.setInterval(() => {
+      const scheduleNext = (delayMs: number) => {
+        if (!runningRef.current) return;
+        timerRef.current = window.setTimeout(runDetectionStep, delayMs);
+      };
+
+      const runDetectionStep = () => {
+        if (!runningRef.current) return;
+
         const video = videoRef.current;
         const landmarker = landmarkerRef.current;
         const canvas = canvasRef.current;
         if (!video || !landmarker || !canvas || video.readyState < 2) {
+          scheduleNext(200);
           return;
         }
         if (video.currentTime === lastVideoTimeRef.current) {
+          scheduleNext(180);
           return;
         }
         lastVideoTimeRef.current = video.currentTime;
 
         const vw = video.videoWidth || 480;
         const vh = video.videoHeight || 360;
-        const scale = Math.min(1, 480 / Math.max(vw, vh));
-        const targetW = Math.max(160, Math.round(vw * scale));
-        const targetH = Math.max(160, Math.round(vh * scale));
+        // 256px max side reduces pixel upload & inference cost by ~72% on low-spec tablets
+        const scale = Math.min(1, 256 / Math.max(vw, vh));
+        const targetW = Math.max(128, Math.round(vw * scale));
+        const targetH = Math.max(128, Math.round(vh * scale));
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
           canvas.height = targetH;
         }
 
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) {
+          scheduleNext(250);
+          return;
+        }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        const detection = landmarker.detectForVideo(canvas, performance.now());
+        const t0 = performance.now();
+        const detection = landmarker.detectForVideo(canvas, t0);
+        const inferenceMs = performance.now() - t0;
+
+        avgInferenceMsRef.current =
+          avgInferenceMsRef.current === 0
+            ? inferenceMs
+            : avgInferenceMsRef.current * 0.7 + inferenceMs * 0.3;
+
+        const isSlowDevice =
+          avgInferenceMsRef.current > 70 ||
+          (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4);
+        setLowPowerMode((prev) => (prev === isSlowDevice ? prev : isSlowDevice));
+
         const matrix = detection.facialTransformationMatrixes?.[0]?.data ?? null;
-        const nextPose = evaluateHeadPose(matrix, settingsRef.current);
-        setPose(nextPose);
-      }, 100);
+        let nextPose = evaluateHeadPose(matrix, settingsRef.current);
+
+        // Ignore a single transient dropped-face frame on slow cameras; head turn with a face is never ignored
+        if (!nextPose.hasFace && lastEmittedPoseRef.current.hasFace && consecutiveNoFaceRef.current < 1) {
+          consecutiveNoFaceRef.current += 1;
+          nextPose = lastEmittedPoseRef.current;
+        } else {
+          consecutiveNoFaceRef.current = nextPose.hasFace ? 0 : consecutiveNoFaceRef.current + 1;
+        }
+
+        const prev = lastEmittedPoseRef.current;
+        const shouldEmit =
+          nextPose.hasFace !== prev.hasFace ||
+          nextPose.isReadingPosture !== prev.isReadingPosture ||
+          Math.abs(Math.round(nextPose.yawDeg) - Math.round(prev.yawDeg)) >= 2 ||
+          Math.abs(Math.round(nextPose.pitchDeg) - Math.round(prev.pitchDeg)) >= 2;
+
+        if (shouldEmit) {
+          lastEmittedPoseRef.current = nextPose;
+          setPose(nextPose);
+        }
+
+        const adaptiveDelay = isSlowDevice
+          ? Math.max(380, Math.min(900, Math.round(avgInferenceMsRef.current * 2.5)))
+          : 240;
+        scheduleNext(adaptiveDelay);
+      };
+
+      scheduleNext(150);
 
       setIsReady(true);
       setIsLoading(false);
@@ -195,6 +260,7 @@ export function useFaceReadingDetector(
     stop,
     isReady,
     isLoading,
+    lowPowerMode,
     error,
     pose,
   };

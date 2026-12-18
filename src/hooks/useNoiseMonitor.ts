@@ -106,7 +106,7 @@ export function useNoiseMonitor(
 
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
+      analyser.fftSize = 512;
       source.connect(analyser);
       // Intentionally NOT connecting analyser to ctx.destination (no sound output)
 
@@ -142,13 +142,22 @@ export function useNoiseMonitor(
         const { state, result } = stepNoiseMonitor(
           monitorStateRef.current,
           level,
-          100,
+          250,
           new Date().toISOString(),
           settingsRef.current
         );
         monitorStateRef.current = state;
-        setNoise(result);
-      }, 100);
+        setNoise((prev) => {
+          if (
+            prev.severity === result.severity &&
+            prev.peakNoise === result.peakNoise &&
+            Math.abs(prev.level - result.level) < 2
+          ) {
+            return prev;
+          }
+          return result;
+        });
+      }, 250);
 
       setIsMonitoring(true);
       return baseline;

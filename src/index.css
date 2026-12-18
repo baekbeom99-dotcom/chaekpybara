@@ -281,11 +281,14 @@ button {
   pointer-events: none;
 }
 
+.reading-grid .cute-mascot-float {
+  animation: none;
+}
+
 .camera-student-chip {
   padding: 4px 12px 4px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(6px);
+  background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 3px 10px rgba(34, 38, 58, 0.16);
 }
 
@@ -349,11 +352,10 @@ button {
   bottom: 12px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(42, 44, 65, 0.82);
+  background: rgba(34, 38, 58, 0.86);
   color: #ffffff;
   font-size: 0.8rem;
   font-weight: 700;
-  backdrop-filter: blur(6px);
 }
 
 /* Compact dock: Points + Time + Noise */
