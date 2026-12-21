@@ -228,4 +228,8 @@ export interface StudentRecord {
   claimedSessions: Record<string, ClaimedSessionSnapshot>;
   spendHistory: SpendRecord[];
   updatedAt: string;
+  dailyEarnedPoints?: Record<string, number>;
+  activeSessionId?: string | null;
+  activeStatus?: SessionStatus | null;
+  activeLastHeartbeatAt?: string | null;
 }

@@ -208,6 +208,7 @@ export async function syncCheckpointDelta(
     points: payload.points,
     peakNoise: payload.peakNoise,
     nowIso: payload.updatedAt,
+    status: payload.status,
   };
 
   // Always update local cache too

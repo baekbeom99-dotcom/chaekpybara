@@ -1,10 +1,64 @@
 import type {
   CartItem,
   KioskProduct,
+  SessionStatus,
   SignedQrReceipt,
   SpendRecord,
   StudentRecord,
 } from '../types/reading';
+
+/**
+ * Formats an ISO timestamp or Date into local calendar key "YYYY-MM-DD".
+ */
+export function toLocalDateKey(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
+  if (Number.isNaN(d.getTime())) {
+    const fallback = new Date();
+    return `${fallback.getFullYear()}-${String(fallback.getMonth() + 1).padStart(2, '0')}-${String(
+      fallback.getDate()
+    ).padStart(2, '0')}`;
+  }
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getStudentTodayEarnedPoints(
+  student: StudentRecord,
+  now: Date = new Date()
+): number {
+  const todayKey = toLocalDateKey(now);
+  const recorded = student.dailyEarnedPoints?.[todayKey];
+  if (typeof recorded === 'number' && Number.isFinite(recorded)) {
+    return Math.max(0, recorded);
+  }
+  // Fallback for records created before dailyEarnedPoints was stored
+  return Object.values(student.claimedSessions ?? {}).reduce((sum, claim) => {
+    if (toLocalDateKey(claim.updatedAt) === todayKey) {
+      return sum + Math.max(0, claim.pts);
+    }
+    return sum;
+  }, 0);
+}
+
+export function isStudentCurrentlyActive(
+  student: StudentRecord,
+  nowMs: number = Date.now(),
+  maxStaleMs: number = 4 * 60 * 1000
+): boolean {
+  if (student.activeStatus !== 'READING' && student.activeStatus !== 'PAUSED_AWAY') {
+    return false;
+  }
+  if (!student.activeLastHeartbeatAt) {
+    return false;
+  }
+  const hbMs = Date.parse(student.activeLastHeartbeatAt);
+  if (Number.isNaN(hbMs)) {
+    return false;
+  }
+  return nowMs - hbMs <= maxStaleMs;
+}
 
 /**
  * Produces a Firestore-safe deterministic document key for a student name.
@@ -27,6 +81,10 @@ export function createEmptyStudentRecord(studentName: string, nowIso: string): S
     claimedSessions: {},
     spendHistory: [],
     updatedAt: nowIso,
+    dailyEarnedPoints: {},
+    activeSessionId: null,
+    activeStatus: null,
+    activeLastHeartbeatAt: null,
   };
 }
 
@@ -37,6 +95,7 @@ export interface SessionDeltaInput {
   points: number;
   peakNoise: number;
   nowIso: string;
+  status?: SessionStatus;
 }
 
 /**
@@ -60,11 +119,42 @@ export function applySessionDeltaToStudent(
   const deltaPts = nextPts - prevPts;
   const nextPeak = Math.max(base.peakNoise, input.peakNoise, prevClaim?.peak ?? 0);
 
+  const dayKey = toLocalDateKey(input.nowIso);
+  const prevDailyMap = base.dailyEarnedPoints ?? {};
+  const existingDayPts =
+    typeof prevDailyMap[dayKey] === 'number'
+      ? prevDailyMap[dayKey]
+      : getStudentTodayEarnedPoints(base, new Date(input.nowIso));
+  const nextDailyMap: Record<string, number> = {
+    ...prevDailyMap,
+    [dayKey]: Math.max(0, existingDayPts + deltaPts),
+  };
+
+  let nextActiveSessionId = base.activeSessionId ?? null;
+  let nextActiveStatus = base.activeStatus ?? null;
+  let nextActiveHeartbeat = base.activeLastHeartbeatAt ?? null;
+
+  if (input.status === 'READING' || input.status === 'PAUSED_AWAY') {
+    nextActiveSessionId = input.sessionId;
+    nextActiveStatus = input.status;
+    nextActiveHeartbeat = input.nowIso;
+  } else if (input.status === 'FINISHED') {
+    if (!nextActiveSessionId || nextActiveSessionId === input.sessionId) {
+      nextActiveSessionId = null;
+      nextActiveStatus = 'FINISHED';
+      nextActiveHeartbeat = input.nowIso;
+    }
+  }
+
   return {
     ...base,
     earnedPoints: base.earnedPoints + deltaPts,
     activeReadingSec: base.activeReadingSec + deltaSec,
     peakNoise: nextPeak,
+    dailyEarnedPoints: nextDailyMap,
+    activeSessionId: nextActiveSessionId,
+    activeStatus: nextActiveStatus,
+    activeLastHeartbeatAt: nextActiveHeartbeat,
     claimedSessions: {
       ...base.claimedSessions,
       [input.sessionId]: {
@@ -206,20 +296,31 @@ export function adjustStudentStats(
   patch: { activeReadingSec?: number; earnedPoints?: number; spentPoints?: number },
   nowIso: string
 ): StudentRecord {
+  const nextEarned =
+    patch.earnedPoints !== undefined
+      ? Math.max(0, Math.round(patch.earnedPoints))
+      : student.earnedPoints;
+  const earnedDelta = nextEarned - student.earnedPoints;
+  const dayKey = toLocalDateKey(nowIso);
+  const prevDailyMap = student.dailyEarnedPoints ?? {};
+  const existingToday = getStudentTodayEarnedPoints(student, new Date(nowIso));
+  const nextDailyMap: Record<string, number> =
+    earnedDelta !== 0
+      ? { ...prevDailyMap, [dayKey]: Math.max(0, existingToday + earnedDelta) }
+      : { ...prevDailyMap };
+
   return {
     ...student,
     activeReadingSec:
       patch.activeReadingSec !== undefined
         ? Math.max(0, Math.round(patch.activeReadingSec))
         : student.activeReadingSec,
-    earnedPoints:
-      patch.earnedPoints !== undefined
-        ? Math.max(0, Math.round(patch.earnedPoints))
-        : student.earnedPoints,
+    earnedPoints: nextEarned,
     spentPoints:
       patch.spentPoints !== undefined
         ? Math.max(0, Math.round(patch.spentPoints))
         : student.spentPoints,
+    dailyEarnedPoints: nextDailyMap,
     updatedAt: nowIso,
   };
 }

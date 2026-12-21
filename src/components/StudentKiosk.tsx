@@ -92,6 +92,8 @@ export function StudentKiosk({
 
   const prevNoiseSeverityRef = useRef<NoiseSeverity>('QUIET');
   const lastTickRef = useRef<number>(Date.now());
+  const lastHeartbeatAtRef = useRef<number>(0);
+  const lastSyncedStatusRef = useRef<string | null>(null);
   const queueRef = useRef(syncQueue);
   queueRef.current = syncQueue;
   const lastSyncedSecRef = useRef<number>(-1);
@@ -120,6 +122,8 @@ export function StudentKiosk({
     async (targetSession: ReadingSession) => {
       const activeSec = Math.floor(targetSession.activeReadingMs / 1000);
       lastSyncedSecRef.current = activeSec;
+      lastHeartbeatAtRef.current = Date.now();
+      lastSyncedStatusRef.current = targetSession.status;
       const payload = buildCheckpointPayload(targetSession);
       const nextQueue = upsertPendingCheckpoint(queueRef.current, payload);
       queueRef.current = nextQueue;
@@ -209,13 +213,15 @@ export function StudentKiosk({
       }
     }, 5000);
 
-    const syncMs = Math.max(30, settings.checkpointIntervalSec) * 1000;
+    const syncMs = Math.min(60, Math.max(30, settings.checkpointIntervalSec)) * 1000;
     const syncTimer = window.setInterval(() => {
       const cur = sessionRef.current;
       if (!cur) return;
       const currentSec = Math.floor(cur.activeReadingMs / 1000);
-      // Minimal traffic: skip network sync if reading seconds did not increase
-      if (currentSec > lastSyncedSecRef.current) {
+      const statusChanged = cur.status !== lastSyncedStatusRef.current;
+      const heartbeatDue = Date.now() - lastHeartbeatAtRef.current >= syncMs;
+      // Sync when seconds grew, active/away state flipped, or heartbeat interval elapsed
+      if (currentSec > lastSyncedSecRef.current || statusChanged || heartbeatDue) {
         void enqueueAndFlush(cur);
       }
     }, syncMs);
@@ -417,6 +423,7 @@ export function StudentKiosk({
     setRecoverableSession(null);
     setSession(nextSession);
     await saveActiveSession(nextSession);
+    void enqueueAndFlush(nextSession);
   };
 
   const handleFinishReading = async () => {

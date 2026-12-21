@@ -27,6 +27,8 @@ import { formatDuration } from '../core/sessionMachine';
 import {
   adjustStudentStats,
   createEmptyStudentRecord,
+  getStudentTodayEarnedPoints,
+  isStudentCurrentlyActive,
   normalizeStudentKey,
 } from '../core/studentLedger';
 import {
@@ -76,6 +78,7 @@ export function AdminConsole({
 }: AdminConsoleProps) {
   const [tab, setTab] = useState<AdminTab>('STUDENTS');
   const [searchQuery, setSearchQuery] = useState('');
+  const [onlyActiveFilter, setOnlyActiveFilter] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [editMinutes, setEditMinutes] = useState(0);
   const [editSeconds, setEditSeconds] = useState(0);
@@ -122,11 +125,31 @@ export function AdminConsole({
     };
   }, [draft, tab]);
 
+  const nowMs = Date.now();
+  const nowDate = new Date(nowMs);
+
+  // Periodic background refresh while Admin STUDENTS tab is open so active readers stay up to date
+  useEffect(() => {
+    if (tab !== 'STUDENTS' || selectedKey || showAddStudent) return;
+    const timer = window.setInterval(() => {
+      void onRefreshStudents();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [onRefreshStudents, selectedKey, showAddStudent, tab]);
+
+  const activeStudents = useMemo(
+    () => students.filter((s) => isStudentCurrentlyActive(s)),
+    [students]
+  );
+
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter((s) => s.studentName.toLowerCase().includes(q));
-  }, [searchQuery, students]);
+    return students.filter((s) => {
+      if (onlyActiveFilter && !isStudentCurrentlyActive(s)) return false;
+      if (q && !s.studentName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [onlyActiveFilter, searchQuery, students]);
 
   const selectedStudent = useMemo(
     () => students.find((s) => s.studentKey === selectedKey) ?? null,
@@ -135,6 +158,11 @@ export function AdminConsole({
 
   const totalBalance = useMemo(
     () => students.reduce((acc, s) => acc + (s.earnedPoints - s.spentPoints), 0),
+    [students]
+  );
+
+  const totalTodayEarned = useMemo(
+    () => students.reduce((acc, s) => acc + getStudentTodayEarnedPoints(s), 0),
     [students]
   );
 
@@ -271,11 +299,11 @@ export function AdminConsole({
   };
 
   const handleExportCsv = () => {
-    const header = '학생이름,독서시간(초),누적포인트,사용포인트,잔여포인트,최고소음,최근갱신\n';
+    const header = '학생이름,활동상태,독서시간(초),오늘적립(P),누적포인트,사용포인트,잔여포인트,최고소음,최근갱신\n';
     const rows = students
       .map(
         (s) =>
-          `${s.studentName},${s.activeReadingSec},${s.earnedPoints},${s.spentPoints},${s.earnedPoints - s.spentPoints},${s.peakNoise},${s.updatedAt}`
+          `${s.studentName},${isStudentCurrentlyActive(s) ? (s.activeStatus === 'PAUSED_AWAY' ? '자리이탈' : '독서중') : '종료'},${s.activeReadingSec},${getStudentTodayEarnedPoints(s)},${s.earnedPoints},${s.spentPoints},${s.earnedPoints - s.spentPoints},${s.peakNoise},${s.updatedAt}`
       )
       .join('\n');
     const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
@@ -396,6 +424,17 @@ export function AdminConsole({
             </div>
 
             <div className="kiosk-stats-bar">
+              <button
+                type="button"
+                className={`pill-btn ${onlyActiveFilter ? 'pill-btn--primary' : ''}`}
+                onClick={() => setOnlyActiveFilter((prev) => !prev)}
+              >
+                <span className={`live-dot ${activeStudents.length > 0 ? 'live-dot--on' : ''}`} />
+                지금 활동 중 <b>{activeStudents.length}명</b>
+              </button>
+              <div className="kiosk-kpi-pill">
+                오늘 적립 <b style={{ color: '#14966a' }}>{totalTodayEarned} P</b>
+              </div>
               <div className="kiosk-kpi-pill">
                 저장소 <b>{dataSource === 'firebase' ? 'Firebase' : '로컬'}</b>
               </div>
@@ -425,11 +464,52 @@ export function AdminConsole({
             </div>
           </div>
 
+          <section className="active-readers-banner" aria-label="지금 활동 중인 학생">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.96rem' }}>
+                <span className={`live-dot ${activeStudents.length > 0 ? 'live-dot--on' : ''}`} />
+                지금 활동 중인 학생 ({activeStudents.length}명)
+              </strong>
+              <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                최근 4분 이내 시작·독서 중 상태 기준 (30초마다 자동 갱신)
+              </span>
+            </div>
+            {activeStudents.length === 0 ? (
+              <div style={{ fontSize: '0.86rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                현재 활동 중인 학생이 없습니다.
+              </div>
+            ) : (
+              <div className="active-readers-chips">
+                {activeStudents.map((s) => {
+                  const away = s.activeStatus === 'PAUSED_AWAY';
+                  return (
+                    <button
+                      key={`active-${s.studentKey}`}
+                      type="button"
+                      className={`pill-btn ${away ? 'pill-btn--danger' : 'pill-btn--primary'}`}
+                      style={{ padding: '6px 13px', fontSize: '0.85rem' }}
+                      onClick={() => openStudentEditor(s)}
+                    >
+                      <span>{s.studentName}</span>
+                      <span style={{ opacity: 0.9 }}>
+                        {away ? '자리 이탈' : '독서 중'} · +{getStudentTodayEarnedPoints(s, nowDate)}P
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {filteredStudents.length === 0 ? (
             <section className="panel-card" style={{ alignItems: 'center', textAlign: 'center', padding: '40px 28px' }}>
               <ReadingMascot mood="happy" size={84} />
               <h3 style={{ margin: 0, fontSize: '1.35rem' }}>
-                {students.length === 0 ? '아직 등록된 학생 데이터가 없어요' : '검색된 학생이 없어요'}
+                {onlyActiveFilter
+                  ? '지금 활동 중인 학생이 없어요'
+                  : students.length === 0
+                    ? '아직 등록된 학생 데이터가 없어요'
+                    : '검색된 학생이 없어요'}
               </h3>
               <p style={{ margin: 0, color: 'var(--ink-muted)', maxWidth: 460 }}>
                 학생이 독서를 마치면 자동으로 기록되며, 위 <b>[+ 학생 추가]</b> 버튼으로 직접 학생을 등록·관리할 수도 있어요.
@@ -439,23 +519,39 @@ export function AdminConsole({
             <div className="student-wallet-grid">
               {filteredStudents.map((student) => {
                 const balance = student.earnedPoints - student.spentPoints;
+                const isActive = isStudentCurrentlyActive(student, nowMs);
+                const isAway = isActive && student.activeStatus === 'PAUSED_AWAY';
+                const todayEarned = getStudentTodayEarnedPoints(student, nowDate);
                 return (
                   <button
                     key={student.studentKey}
                     type="button"
-                    className="student-wallet-card"
+                    className={`student-wallet-card ${isActive ? 'student-wallet-card--active' : ''}`}
                     onClick={() => openStudentEditor(student)}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 6, flexWrap: 'wrap' }}>
                       <strong style={{ fontSize: '1.2rem' }}>{student.studentName}</strong>
-                      <span className="cute-badge-chip">
-                        <Clock size={12} /> {formatDuration(student.activeReadingSec * 1000)}
-                      </span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        {isActive && (
+                          <span
+                            className="cute-badge-chip"
+                            style={{
+                              background: isAway ? '#ffe0e4' : '#d6f5e8',
+                              color: isAway ? '#c81e1e' : '#0e6f4e',
+                            }}
+                          >
+                            {isAway ? '자리 이탈' : '독서 중'}
+                          </span>
+                        )}
+                        <span className="cute-badge-chip">
+                          <Clock size={12} /> {formatDuration(student.activeReadingSec * 1000)}
+                        </span>
+                      </div>
                     </div>
                     <div className="wallet-balance">{balance} P</div>
                     <div className="wallet-subrow">
-                      <span>누적 적립 {student.earnedPoints}P</span>
-                      <span>사용 {student.spentPoints}P</span>
+                      <span style={{ color: '#14966a' }}>오늘 적립 +{todayEarned}P</span>
+                      <span>누적 {student.earnedPoints}P · 사용 {student.spentPoints}P</span>
                     </div>
                     <div className="wallet-subrow" style={{ fontSize: '0.78rem' }}>
                       <span>구매 내역 {student.spendHistory.length}건</span>
@@ -998,6 +1094,12 @@ export function AdminConsole({
                 <span className="stat-tile__label">독서 시간</span>
                 <span className="stat-tile__value">
                   {formatDuration((editMinutes * 60 + editSeconds) * 1000)}
+                </span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-tile__label">오늘 적립</span>
+                <span className="stat-tile__value" style={{ color: '#14966a' }}>
+                  {getStudentTodayEarnedPoints(selectedStudent, nowDate)} P
                 </span>
               </div>
               <div className="stat-tile">

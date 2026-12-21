@@ -834,6 +834,42 @@ button {
   transform: scale(0.985);
 }
 
+.student-wallet-card--active {
+  border-color: rgba(20, 150, 106, 0.55);
+  box-shadow: 0 0 0 3px rgba(20, 150, 106, 0.16), var(--neu-raised);
+}
+
+.active-readers-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: var(--bg-elevated);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: var(--neu-raised-sm);
+}
+
+.active-readers-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.live-dot--on {
+  background: #14966a;
+  box-shadow: 0 0 0 4px rgba(20, 150, 106, 0.22);
+}
+
 .wallet-balance {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;

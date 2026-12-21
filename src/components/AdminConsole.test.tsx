@@ -75,4 +75,50 @@ describe('AdminConsole', () => {
     fireEvent.click(screen.getByRole('button', { name: /나가기/ }));
     expect(onExitToHome).toHaveBeenCalledTimes(1);
   });
+
+  it('shows currently active students and points earned today', () => {
+    const nowIso = new Date().toISOString();
+    const d = new Date();
+    const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+
+    const activeStudent: StudentRecord = {
+      studentKey: '정하온',
+      studentName: '정하온',
+      earnedPoints: 450,
+      spentPoints: 100,
+      activeReadingSec: 270,
+      peakNoise: 32,
+      claimedSessions: {},
+      spendHistory: [],
+      updatedAt: nowIso,
+      dailyEarnedPoints: { [todayKey]: 250 },
+      activeSessionId: 'R-LIVE-1',
+      activeStatus: 'READING',
+      activeLastHeartbeatAt: nowIso,
+    };
+
+    render(
+      <AdminConsole
+        settings={DEFAULT_APP_SETTINGS}
+        students={[activeStudent]}
+        catalog={structuredClone(DEFAULT_KIOSK_PRODUCTS)}
+        dataSource="firebase"
+        isRefreshing={false}
+        onRefreshStudents={async () => {}}
+        onRefreshCatalog={async () => {}}
+        onCatalogUpdated={() => {}}
+        onSaveStudent={async () => ({ ok: true })}
+        onDeleteStudent={async () => ({ ok: true })}
+        onSaveCatalog={async () => ({ ok: true })}
+        onSaveSettings={async () => {}}
+        onBackToStudent={() => {}}
+      />
+    );
+
+    expect(screen.getByText(/지금 활동 중인 학생 \(1명\)/)).toBeTruthy();
+    expect(screen.getByText('오늘 적립 +250P')).toBeTruthy();
+    expect(screen.getByText('250 P')).toBeTruthy();
+  });
 });

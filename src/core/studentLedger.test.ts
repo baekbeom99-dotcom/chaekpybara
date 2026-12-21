@@ -4,7 +4,10 @@ import {
   adjustStudentStats,
   applySessionDeltaToStudent,
   executeKioskPurchase,
+  getStudentTodayEarnedPoints,
+  isStudentCurrentlyActive,
   normalizeStudentKey,
+  toLocalDateKey,
 } from './studentLedger';
 
 function makeReceipt(overrides: Partial<SignedQrReceipt> = {}): SignedQrReceipt {
@@ -131,5 +134,50 @@ describe('studentLedger', () => {
     expect(edited.activeReadingSec).toBe(300);
     expect(edited.earnedPoints).toBe(55);
     expect(edited.spentPoints).toBe(10);
+  });
+
+  it('tracks live active status and daily earned points accurately', () => {
+    const day1 = new Date(2026, 11, 20, 9, 0, 0).toISOString();
+    const day2Start = new Date(2026, 11, 21, 8, 45, 0);
+    const day2Iso = day2Start.toISOString();
+
+    let student = applySessionDeltaToStudent(null, {
+      studentName: '송설',
+      sessionId: 'R-DAY1',
+      activeReadingSec: 60,
+      points: 100,
+      peakNoise: 20,
+      nowIso: day1,
+      status: 'FINISHED',
+    });
+    expect(isStudentCurrentlyActive(student, day2Start.getTime())).toBe(false);
+    expect(getStudentTodayEarnedPoints(student, day2Start)).toBe(0);
+
+    student = applySessionDeltaToStudent(student, {
+      studentName: '송설',
+      sessionId: 'R-DAY2',
+      activeReadingSec: 90,
+      points: 150,
+      peakNoise: 24,
+      nowIso: day2Iso,
+      status: 'READING',
+    });
+
+    expect(isStudentCurrentlyActive(student, day2Start.getTime() + 30_000)).toBe(true);
+    expect(isStudentCurrentlyActive(student, day2Start.getTime() + 6 * 60_000)).toBe(false);
+    expect(getStudentTodayEarnedPoints(student, day2Start)).toBe(150);
+    expect(student.dailyEarnedPoints?.[toLocalDateKey(day2Start)]).toBe(150);
+
+    student = applySessionDeltaToStudent(student, {
+      studentName: '송설',
+      sessionId: 'R-DAY2',
+      activeReadingSec: 120,
+      points: 200,
+      peakNoise: 24,
+      nowIso: new Date(2026, 11, 21, 8, 47, 0).toISOString(),
+      status: 'FINISHED',
+    });
+    expect(isStudentCurrentlyActive(student, day2Start.getTime() + 130_000)).toBe(false);
+    expect(getStudentTodayEarnedPoints(student, day2Start)).toBe(200);
   });
 });
