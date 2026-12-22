@@ -21,6 +21,7 @@ const KEY_ACTIVE_SESSION = 'active_session';
 const KEY_SYNC_QUEUE = 'sync_queue';
 const KEY_CATALOG = 'kiosk_catalog';
 const KEY_RECENT_NAMES = 'recent_student_names';
+const LS_RECENT_NAMES_KEY = 'chaekpybara_recent_names_v1';
 
 // In-memory fallback for environments without IndexedDB (e.g. jsdom tests / private mode)
 const memoryKv = new Map<string, unknown>();
@@ -183,19 +184,68 @@ export async function saveLocalCatalog(items: KioskProduct[]): Promise<void> {
   }
 }
 
+function mergeUniqueNames(...lists: readonly (readonly string[])[]): string[] {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const list of lists) {
+    for (const raw of list) {
+      if (typeof raw !== 'string') continue;
+      const trimmed = raw.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      merged.push(trimmed);
+      if (merged.length >= 20) return merged;
+    }
+  }
+  return merged;
+}
+
+export function loadRecentStudentNamesSync(): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(LS_RECENT_NAMES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? mergeUniqueNames(parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentNamesLocalStorage(names: readonly string[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LS_RECENT_NAMES_KEY, JSON.stringify(names));
+    }
+  } catch {
+    // Ignore quota/private-mode storage errors
+  }
+}
+
 export async function loadRecentStudentNames(): Promise<string[]> {
+  const syncNames = loadRecentStudentNamesSync();
   const db = await getDb();
-  const names = db
-    ? ((await db.get(STORE_KV, KEY_RECENT_NAMES)) as string[] | undefined)
-    : (memoryKv.get(KEY_RECENT_NAMES) as string[] | undefined);
-  return Array.isArray(names) ? names.filter((n) => typeof n === 'string' && n.trim().length > 0) : [];
+  const idbNames = db
+    ? ((await db.get(STORE_KV, KEY_RECENT_NAMES)) as string[] | undefined) ?? []
+    : ((memoryKv.get(KEY_RECENT_NAMES) as string[] | undefined) ?? []);
+
+  // Also include historical students previously recorded locally on this tablet
+  const localStudents = await loadLocalStudents();
+  const historicalStudentNames = localStudents.map((s) => s.studentName);
+
+  const merged = mergeUniqueNames(idbNames, syncNames, historicalStudentNames);
+  if (merged.length > 0) {
+    saveRecentNamesLocalStorage(merged);
+  }
+  return merged;
 }
 
 export async function recordRecentStudentName(rawName: string): Promise<string[]> {
   const trimmed = rawName.trim();
   if (!trimmed) return loadRecentStudentNames();
   const existing = await loadRecentStudentNames();
-  const next = [trimmed, ...existing.filter((n) => n !== trimmed)].slice(0, 16);
+  const next = mergeUniqueNames([trimmed], existing);
+  saveRecentNamesLocalStorage(next);
   const db = await getDb();
   if (db) {
     await db.put(STORE_KV, next, KEY_RECENT_NAMES);

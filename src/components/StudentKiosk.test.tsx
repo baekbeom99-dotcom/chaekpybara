@@ -66,7 +66,29 @@ describe('StudentKiosk', () => {
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
 
     await waitFor(() => expect(screen.getByText('독서 시간 측정 시작하기')).toBeTruthy());
-    expect(screen.getByRole('button', { name: '이서연' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '박서준' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /이서연/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /박서준/ })).toBeTruthy();
+  });
+
+  it('recovers historical student names saved locally on the tablet as quick-start buttons', async () => {
+    const { saveLocalStudent } = await import('../services/storage');
+    const { createEmptyStudentRecord } = await import('../core/studentLedger');
+    await saveLocalStudent(createEmptyStudentRecord('최유진', '2026-12-20T09:00:00.000Z'));
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 22, 8, 50, 0));
+
+    render(
+      <StudentKiosk
+        settings={DEFAULT_APP_SETTINGS}
+        initialSession={null}
+        initialQueue={[]}
+        showInstallButton={false}
+        onOpenAdminMode={() => {}}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /책피바라 시작하기/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /최유진/ })).toBeTruthy());
   });
 });

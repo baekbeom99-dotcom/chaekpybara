@@ -22,6 +22,7 @@ import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebase
 import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import {
   loadRecentStudentNames,
+  loadRecentStudentNamesSync,
   recordRecentStudentName,
   saveActiveSession,
   saveSyncQueue,
@@ -71,7 +72,7 @@ export function StudentKiosk({
   const [pinPurpose, setPinPurpose] = useState<'ADMIN_MODE' | 'TIME_OVERRIDE'>('ADMIN_MODE');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
-  const [recentNames, setRecentNames] = useState<string[]>([]);
+  const [recentNames, setRecentNames] = useState<string[]>(() => loadRecentStudentNamesSync());
   const [timeOverrideUnlocked, setTimeOverrideUnlocked] = useState(false);
   const [pendingTimeAction, setPendingTimeAction] = useState<
     | { type: 'SETUP' }
@@ -375,6 +376,11 @@ export function StudentKiosk({
       setStudentName(quickName);
     }
 
+    if (!resumeFrom && chosenName) {
+      setRecentNames((prev) => [chosenName, ...prev.filter((n) => n !== chosenName)].slice(0, 20));
+      void recordRecentStudentName(chosenName).then(setRecentNames);
+    }
+
     await wakeLock.requestWakeLock();
     const camOk = await faceDetector.start();
     if (!camOk) {
@@ -413,11 +419,6 @@ export function StudentKiosk({
           pointsPerMinute: settings.pointsPerMinute,
           nowIso,
         });
-
-    if (!resumeFrom && chosenName) {
-      setRecentNames((prev) => [chosenName, ...prev.filter((n) => n !== chosenName)].slice(0, 16));
-      void recordRecentStudentName(chosenName).then(setRecentNames);
-    }
 
     lastSyncedSecRef.current = Math.floor(nextSession.activeReadingMs / 1000);
     setRecoverableSession(null);
@@ -604,7 +605,7 @@ export function StudentKiosk({
                         disabled={faceDetector.isLoading || noiseMonitor.isCalibrating}
                         onClick={() => void handleStartReading(undefined, name)}
                       >
-                        {name}
+                        ▶ {name}
                       </button>
                     ))}
                   </div>
