@@ -70,6 +70,77 @@ describe('StudentKiosk', () => {
     expect(screen.getByRole('button', { name: /박서준/ })).toBeTruthy();
   });
 
+  it('logs in by name (or quick button) to display accumulated points and Start Reading CTA, and shows total points on finish', async () => {
+    const { saveLocalStudent } = await import('../services/storage');
+    const { applySessionDeltaToStudent } = await import('../core/studentLedger');
+    const existing = applySessionDeltaToStudent(null, {
+      studentName: '이서연',
+      sessionId: 'R-OLD',
+      activeReadingSec: 180,
+      points: 300,
+      peakNoise: 25,
+      nowIso: new Date().toISOString(),
+      status: 'FINISHED',
+    });
+    await saveLocalStudent(existing);
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 23, 8, 50, 0));
+
+    const localSettings = { ...DEFAULT_APP_SETTINGS, firebaseConfig: null };
+    render(
+      <StudentKiosk
+        settings={localSettings}
+        initialSession={null}
+        initialQueue={[]}
+        showInstallButton={false}
+        onOpenAdminMode={() => {}}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /책피바라 시작하기/ }));
+    const quickBtn = await waitFor(() => screen.getByRole('button', { name: /이서연/ }));
+    fireEvent.click(quickBtn);
+
+    await waitFor(() => expect(screen.getByText('이서연 학생')).toBeTruthy());
+    expect(screen.getByText(/총 누적 포인트/)).toBeTruthy();
+    expect(
+      screen.getAllByText('300 P', { selector: '.stat-tile__value' }).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /독서 시작하기/ })).toBeTruthy();
+  });
+
+  it('shows total accumulated points on ReceiptScreen after finishing reading', () => {
+    const finished = {
+      ...createReadingSession({
+        sessionId: 'R-FIN-1',
+        studentName: '박서준',
+        seatLabel: '',
+        noiseBaseline: 25,
+        pointsPerMinute: 100,
+        nowIso: '2026-12-23T00:00:00.000Z',
+      }),
+      status: 'FINISHED' as const,
+      activeReadingMs: 60_000,
+      points: 100,
+      endedAt: '2026-12-23T00:01:00.000Z',
+    };
+
+    render(
+      <StudentKiosk
+        settings={{ ...DEFAULT_APP_SETTINGS, firebaseConfig: null }}
+        initialSession={finished}
+        initialQueue={[]}
+        showInstallButton={false}
+        onOpenAdminMode={() => {}}
+      />
+    );
+
+    expect(screen.getByText('+100 P')).toBeTruthy();
+    expect(screen.getByText('100 P')).toBeTruthy();
+    expect(screen.getByText(/총 누적 포인트/)).toBeTruthy();
+  });
+
   it('recovers historical student names saved locally on the tablet as quick-start buttons', async () => {
     const { saveLocalStudent } = await import('../services/storage');
     const { createEmptyStudentRecord } = await import('../core/studentLedger');

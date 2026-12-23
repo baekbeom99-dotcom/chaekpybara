@@ -3,11 +3,13 @@ import QRCode from 'qrcode';
 import { CloudOff, CloudUpload, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { createSignedQrReceipt } from '../core/qrReceipt';
 import { formatDuration } from '../core/sessionMachine';
-import type { ReadingSession } from '../types/reading';
+import { applySessionDeltaToStudent, getStudentTodayEarnedPoints } from '../core/studentLedger';
+import type { ReadingSession, StudentRecord } from '../types/reading';
 import { ReadingMascot } from './CuteMascots';
 
 interface ReceiptScreenProps {
   session: ReadingSession;
+  studentSummary?: StudentRecord | null;
   hmacSecret: string;
   hasFirebase: boolean;
   pendingCount: number;
@@ -18,6 +20,7 @@ interface ReceiptScreenProps {
 
 export function ReceiptScreen({
   session,
+  studentSummary = null,
   hmacSecret,
   hasFirebase,
   pendingCount,
@@ -27,6 +30,19 @@ export function ReceiptScreen({
 }: ReceiptScreenProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [receiptJson, setReceiptJson] = useState<string>('');
+
+  const postSessionStudent = applySessionDeltaToStudent(studentSummary, {
+    studentName: session.studentName,
+    sessionId: session.sessionId,
+    activeReadingSec: Math.floor(session.activeReadingMs / 1000),
+    points: session.points,
+    peakNoise: session.peakNoise,
+    nowIso: session.endedAt ?? session.lastUpdatedAt,
+    status: 'FINISHED',
+  });
+  const totalAccumulatedPoints = postSessionStudent.earnedPoints;
+  const remainingBalance = postSessionStudent.earnedPoints - postSessionStudent.spentPoints;
+  const todayEarnedPoints = getStudentTodayEarnedPoints(postSessionStudent);
 
   useEffect(() => {
     let active = true;
@@ -76,15 +92,18 @@ export function ReceiptScreen({
             <span className="stat-tile__value">{formatDuration(session.activeReadingMs)}</span>
           </div>
           <div className="stat-tile">
-            <span className="stat-tile__label">최종 획득 포인트</span>
-            <span className="stat-tile__value" style={{ color: '#14966a', fontSize: '1.9rem' }}>
-              {session.points} P
+            <span className="stat-tile__label">이번 획득 포인트</span>
+            <span className="stat-tile__value" style={{ color: '#14966a', fontSize: '1.65rem' }}>
+              +{session.points} P
             </span>
           </div>
           <div className="stat-tile">
-            <span className="stat-tile__label">소음 경고 / 최고 소음</span>
-            <span className="stat-tile__value" style={{ fontSize: '1.1rem' }}>
-              {session.noiseWarningCount}회 / 최고 {session.peakNoise}
+            <span className="stat-tile__label">총 누적 포인트 (잔액 {remainingBalance}P)</span>
+            <span className="stat-tile__value" style={{ color: '#2a2c41', fontSize: '1.65rem' }}>
+              {totalAccumulatedPoints} P
+            </span>
+            <span style={{ fontSize: '0.76rem', color: '#14966a', fontWeight: 700 }}>
+              오늘 적립 +{todayEarnedPoints} P · 최고 소음 {session.peakNoise}
             </span>
           </div>
         </div>

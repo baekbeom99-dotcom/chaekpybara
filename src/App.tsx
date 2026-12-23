@@ -7,6 +7,7 @@ import {
   fetchAllStudents,
   fetchEventSettings,
   fetchKioskCatalog,
+  flushStoredSyncQueue,
   saveEventSettings,
   saveKioskCatalog,
   saveStudentAdmin,
@@ -54,9 +55,13 @@ export function App() {
         loadLocalCatalog(),
       ]);
       const syncedSettings = await fetchEventSettings(s.firebaseConfig, s.eventId, s);
+      const remainingQueue = await flushStoredSyncQueue(
+        syncedSettings.firebaseConfig,
+        syncedSettings.eventId
+      );
       setSettings(syncedSettings);
       setInitialSession(sess);
-      setInitialQueue(queue);
+      setInitialQueue(remainingQueue.length !== queue.length ? remainingQueue : queue);
       setStudents(localStudents);
       setCatalog(localCatalog);
       setLoaded(true);
@@ -97,6 +102,7 @@ export function App() {
     async (targetSettings: AppSettings = settings) => {
       setIsRefreshing(true);
       try {
+        await flushStoredSyncQueue(targetSettings.firebaseConfig, targetSettings.eventId);
         const res = await fetchAllStudents(targetSettings.firebaseConfig, targetSettings.eventId);
         setStudents(res.students);
         setDataSource(res.source);

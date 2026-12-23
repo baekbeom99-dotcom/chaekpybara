@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  LogIn,
   Mic,
   ShieldCheck,
+  Sparkles,
+  UserCheck,
 } from 'lucide-react';
 import {
   formatReadingWindowsSummary,
@@ -14,11 +17,16 @@ import {
   finishSession,
   tickReadingMotion,
 } from '../core/sessionMachine';
+import { getStudentTodayEarnedPoints } from '../core/studentLedger';
 import { buildCheckpointPayload, flushQueue, upsertPendingCheckpoint } from '../core/syncQueue';
 import { useFaceReadingDetector } from '../hooks/useFaceReadingDetector';
 import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { isValidFirebaseConfig, syncCheckpointDelta } from '../services/firebaseClient';
+import {
+  fetchStudentByName,
+  isValidFirebaseConfig,
+  syncCheckpointDelta,
+} from '../services/firebaseClient';
 import { buildSnapshotFilename, uploadSnapshotToDrive } from '../services/driveSnapshotClient';
 import {
   loadRecentStudentNames,
@@ -32,6 +40,7 @@ import type {
   CheckpointPayload,
   NoiseSeverity,
   ReadingSession,
+  StudentRecord,
 } from '../types/reading';
 import { ReadingMascot } from './CuteMascots';
 import { OpeningSplash } from './OpeningSplash';
@@ -58,6 +67,9 @@ export function StudentKiosk({
   onOpenAdminMode,
 }: StudentKioskProps) {
   const [studentName, setStudentName] = useState('');
+  const [loggedInName, setLoggedInName] = useState<string | null>(null);
+  const [loggedInStudent, setLoggedInStudent] = useState<StudentRecord | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [session, setSession] = useState<ReadingSession | null>(
     initialSession && initialSession.status === 'FINISHED' ? initialSession : null
   );
@@ -107,6 +119,9 @@ export function StudentKiosk({
     let latestErr: string | null = null;
     const { remaining } = await flushQueue(queueRef.current, async (payload) => {
       const res = await syncCheckpointDelta(settings.firebaseConfig, settings.eventId, payload);
+      if (res.student) {
+        setLoggedInStudent(res.student);
+      }
       if (!res.ok && res.error) latestErr = res.error;
       // If Firebase isn't configured, local IndexedDB already persisted it, so dequeue cleanly
       if (!hasFirebase) return true;
@@ -138,6 +153,16 @@ export function StudentKiosk({
   useEffect(() => {
     void loadRecentStudentNames().then(setRecentNames);
   }, []);
+
+  useEffect(() => {
+    if (session?.status === 'FINISHED' && !loggedInStudent) {
+      void fetchStudentByName(settings.firebaseConfig, settings.eventId, session.studentName).then(
+        ({ student }) => {
+          if (student) setLoggedInStudent(student);
+        }
+      );
+    }
+  }, [loggedInStudent, session?.status, session?.studentName, settings.eventId, settings.firebaseConfig]);
 
   // Motion & wall-clock accurate reading timer loop (500ms tick prevents slow-tablet drift)
   const isSessionActive = Boolean(
@@ -233,7 +258,7 @@ export function StudentKiosk({
     };
   }, [enqueueAndFlush, session?.sessionId, session?.status, settings.checkpointIntervalSec]);
 
-  // Auto-flush any offline-queued checkpoints on startup and when network reconnects
+  // Auto-flush any offline-queued checkpoints on startup, online reconnect, tab focus, or every 10s while pending
   useEffect(() => {
     if (!hasFirebase) return;
     if (queueRef.current.length > 0) {
@@ -244,8 +269,16 @@ export function StudentKiosk({
         void flushPendingSync();
       }
     };
+    const retryInterval = window.setInterval(() => {
+      if (queueRef.current.length > 0) {
+        void flushPendingSync();
+      }
+    }, 10_000);
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    return () => {
+      window.clearInterval(retryInterval);
+      window.removeEventListener('online', onOnline);
+    };
   }, [flushPendingSync, hasFirebase]);
 
   // Periodic lightweight camera snapshot -> Google Drive upload (retries initial frame until video is ready)
@@ -351,15 +384,41 @@ export function StudentKiosk({
     openTimeOverrideModal({ type: 'SETUP' });
   };
 
+  const handleLoginWithName = async (targetName?: string) => {
+    setStartError(null);
+    const trimmed = (targetName ?? studentName).trim();
+    if (!trimmed) {
+      setStartError('이름을 입력해 주세요.');
+      return;
+    }
+
+    setStudentName(trimmed);
+    setIsLoggingIn(true);
+    setRecentNames((prev) => [trimmed, ...prev.filter((n) => n !== trimmed)].slice(0, 20));
+    void recordRecentStudentName(trimmed).then(setRecentNames);
+
+    try {
+      const { student } = await fetchStudentByName(
+        settings.firebaseConfig,
+        settings.eventId,
+        trimmed
+      );
+      setLoggedInName(trimmed);
+      setLoggedInStudent(student);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
   const handleStartReading = async (
     resumeFrom?: ReadingSession,
     quickName?: string,
     bypassTimeCheck = false
   ) => {
     setStartError(null);
-    const chosenName = (quickName ?? studentName).trim();
+    const chosenName = (quickName ?? loggedInName ?? studentName).trim();
     if (!resumeFrom && !chosenName) {
-      setStartError('이름을 입력해 주세요.');
+      setStartError('먼저 이름으로 로그인해 주세요.');
       return;
     }
 
@@ -368,17 +427,23 @@ export function StudentKiosk({
       !timeOverrideUnlocked &&
       !isWithinReadingWindows(new Date(), settings.allowedReadingWindows)
     ) {
-      openTimeOverrideModal({ type: 'START', resumeFrom, quickName });
+      openTimeOverrideModal({ type: 'START', resumeFrom, quickName: chosenName });
       return;
     }
 
-    if (quickName) {
-      setStudentName(quickName);
+    if (chosenName) {
+      setStudentName(chosenName);
+      setLoggedInName(chosenName);
     }
 
     if (!resumeFrom && chosenName) {
       setRecentNames((prev) => [chosenName, ...prev.filter((n) => n !== chosenName)].slice(0, 20));
       void recordRecentStudentName(chosenName).then(setRecentNames);
+      if (!loggedInStudent || loggedInStudent.studentName !== chosenName) {
+        void fetchStudentByName(settings.firebaseConfig, settings.eventId, chosenName).then(
+          ({ student }) => setLoggedInStudent(student)
+        );
+      }
     }
 
     await wakeLock.requestWakeLock();
@@ -455,6 +520,13 @@ export function StudentKiosk({
     }
 
     await enqueueAndFlush(done);
+    if (queueRef.current.length > 0 && hasFirebase) {
+      window.setTimeout(() => {
+        if (queueRef.current.length > 0) {
+          void flushPendingSync();
+        }
+      }, 1500);
+    }
   };
 
   const handleStartNewStudent = async () => {
@@ -462,6 +534,8 @@ export function StudentKiosk({
     setSession(null);
     setRecoverableSession(null);
     setStudentName('');
+    setLoggedInName(null);
+    setLoggedInStudent(null);
     setTimeOverrideUnlocked(false);
     setSchedulePausedReason(null);
     setShowOpening(true);
@@ -502,6 +576,8 @@ export function StudentKiosk({
       setSession(null);
       setRecoverableSession(null);
       setStudentName('');
+      setLoggedInName(null);
+      setLoggedInStudent(null);
       setTimeOverrideUnlocked(false);
       setSchedulePausedReason(null);
       setShowOpening(true);
@@ -579,39 +655,106 @@ export function StudentKiosk({
               </div>
             )}
 
-            <div className="field-group">
-              <label className="field-label" htmlFor="student-name-input">
-                이름
-              </label>
-              <input
-                id="student-name-input"
-                type="text"
-                className="text-input"
-                placeholder="예: 김하늘"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-              />
-              {recentNames.length > 0 && (
-                <div className="quick-names-wrap">
-                  <span className="field-label" style={{ fontSize: '0.8rem' }}>
-                    이 태블릿에서 입력했던 이름 (터치하면 바로 시작)
+            {!loggedInName ? (
+              <form
+                className="field-group"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleLoginWithName();
+                }}
+              >
+                <label className="field-label" htmlFor="student-name-input">
+                  이름으로 로그인
+                </label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    id="student-name-input"
+                    type="text"
+                    className="text-input"
+                    style={{ flex: '1 1 180px' }}
+                    placeholder="예: 김하늘"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="pill-btn pill-btn--primary"
+                    disabled={isLoggingIn}
+                  >
+                    <LogIn size={16} /> {isLoggingIn ? '조회 중...' : '로그인'}
+                  </button>
+                </div>
+                {recentNames.length > 0 && (
+                  <div className="quick-names-wrap">
+                    <span className="field-label" style={{ fontSize: '0.8rem' }}>
+                      이 태블릿에서 입력했던 이름 (터치하면 바로 로그인)
+                    </span>
+                    <div className="quick-names-list">
+                      {recentNames.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className="pill-btn quick-name-btn"
+                          disabled={isLoggingIn || faceDetector.isLoading || noiseMonitor.isCalibrating}
+                          onClick={() => void handleLoginWithName(name)}
+                        >
+                          ▶ {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </form>
+            ) : (
+              <div className="stat-tile" style={{ gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '1.08rem' }}>
+                    <UserCheck size={18} color="#14966a" /> {loggedInName} 학생
                   </span>
-                  <div className="quick-names-list">
-                    {recentNames.map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className="pill-btn quick-name-btn"
-                        disabled={faceDetector.isLoading || noiseMonitor.isCalibrating}
-                        onClick={() => void handleStartReading(undefined, name)}
-                      >
-                        ▶ {name}
-                      </button>
-                    ))}
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                    onClick={() => {
+                      setLoggedInName(null);
+                      setLoggedInStudent(null);
+                      setStartError(null);
+                    }}
+                  >
+                    다른 이름으로 로그인
+                  </button>
+                </div>
+                <div className="peak-stats-grid" style={{ gap: 10 }}>
+                  <div className="stat-tile" style={{ background: 'var(--bg-elevated)', padding: '10px 12px' }}>
+                    <span className="stat-tile__label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Sparkles size={13} color="#f59f00" /> 총 누적 포인트
+                    </span>
+                    <span className="stat-tile__value" style={{ color: '#14966a' }}>
+                      {loggedInStudent?.earnedPoints ?? 0} P
+                    </span>
+                  </div>
+                  <div className="stat-tile" style={{ background: 'var(--bg-elevated)', padding: '10px 12px' }}>
+                    <span className="stat-tile__label">사용 가능 잔액</span>
+                    <span className="stat-tile__value">
+                      {(loggedInStudent?.earnedPoints ?? 0) - (loggedInStudent?.spentPoints ?? 0)} P
+                    </span>
+                  </div>
+                  <div className="stat-tile" style={{ background: 'var(--bg-elevated)', padding: '10px 12px' }}>
+                    <span className="stat-tile__label">오늘 적립 포인트</span>
+                    <span className="stat-tile__value" style={{ fontSize: '1.15rem', color: '#14966a' }}>
+                      +{loggedInStudent ? getStudentTodayEarnedPoints(loggedInStudent) : 0} P
+                    </span>
+                  </div>
+                  <div className="stat-tile" style={{ background: 'var(--bg-elevated)', padding: '10px 12px' }}>
+                    <span className="stat-tile__label">누적 독서 기록</span>
+                    <span className="stat-tile__value" style={{ fontSize: '1.15rem' }}>
+                      {Math.floor((loggedInStudent?.activeReadingSec ?? 0) / 60)}분{' '}
+                      {(loggedInStudent?.activeReadingSec ?? 0) % 60}초
+                    </span>
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {(startError || faceDetector.error || noiseMonitor.error) && (
               <div className="notice-banner notice-banner--away">
@@ -619,19 +762,21 @@ export function StudentKiosk({
               </div>
             )}
 
-            <button
-              type="button"
-              className="primary-cta"
-              disabled={faceDetector.isLoading || noiseMonitor.isCalibrating}
-              onClick={() => void handleStartReading()}
-            >
-              <Camera size={20} />
-              {faceDetector.isLoading
-                ? '카메라와 AI 모델 준비 중...'
-                : noiseMonitor.isCalibrating
-                  ? `주변 평균 소음 측정 중... (${noiseMonitor.calibrationProgress}%)`
-                  : '카메라·마이크 확인 후 독서 시작'}
-            </button>
+            {loggedInName && (
+              <button
+                type="button"
+                className="primary-cta"
+                disabled={faceDetector.isLoading || noiseMonitor.isCalibrating}
+                onClick={() => void handleStartReading()}
+              >
+                <Camera size={20} />
+                {faceDetector.isLoading
+                  ? '카메라와 AI 모델 준비 중...'
+                  : noiseMonitor.isCalibrating
+                    ? `주변 평균 소음 측정 중... (${noiseMonitor.calibrationProgress}%)`
+                    : '독서 시작하기'}
+              </button>
+            )}
           </section>
 
           <aside className="panel-card">
@@ -696,6 +841,7 @@ export function StudentKiosk({
       {session && session.status === 'FINISHED' && (
         <ReceiptScreen
           session={session}
+          studentSummary={loggedInStudent}
           hmacSecret={settings.hmacSecret}
           hasFirebase={hasFirebase}
           pendingCount={syncQueue.length}
