@@ -107,6 +107,8 @@ describe('StudentKiosk', () => {
     expect(
       screen.getAllByText('300 P', { selector: '.stat-tile__value' }).length
     ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('키오스크 구매 QR')).toBeTruthy();
+    await waitFor(() => expect(screen.getByAltText('이서연 학생 구매용 QR 코드')).toBeTruthy());
     expect(screen.getByRole('button', { name: /독서 시작하기/ })).toBeTruthy();
   });
 

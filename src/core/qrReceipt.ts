@@ -51,6 +51,41 @@ export async function createSignedQrReceipt(
   return { ...unsigned, sig };
 }
 
+/**
+ * Creates a tamper-proof zero-delta wallet QR payload for kiosk checkout
+ * right from the logged-in student profile (without re-crediting session points).
+ */
+export async function createWalletQrReceipt(
+  studentName: string,
+  secret: string,
+  nowIso: string = new Date().toISOString()
+): Promise<SignedQrReceipt> {
+  return createSignedQrReceipt(
+    {
+      sessionId: 'WALLET_AUTH',
+      studentName: studentName.trim(),
+      seatLabel: '',
+      status: 'FINISHED',
+      startedAt: nowIso,
+      endedAt: nowIso,
+      activeReadingMs: 0,
+      awayPausedMs: 0,
+      points: 0,
+      pointsPerMinute: 100,
+      noiseBaseline: 0,
+      noiseWarningCount: 0,
+      peakNoise: 0,
+      peakNoiseTime: null,
+      exitReason: null,
+      awayStreakMs: 0,
+      presentStreakMs: 0,
+      lastUpdatedAt: nowIso,
+      seq: 1,
+    },
+    secret
+  );
+}
+
 export async function verifySignedQrReceipt(
   raw: string,
   secret: string

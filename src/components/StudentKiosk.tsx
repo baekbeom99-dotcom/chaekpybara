@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Camera,
   LogIn,
   Mic,
+  QrCode,
   ShieldCheck,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
+import { createWalletQrReceipt } from '../core/qrReceipt';
 import {
   formatReadingWindowsSummary,
   isWithinReadingWindows,
@@ -70,6 +73,7 @@ export function StudentKiosk({
   const [loggedInName, setLoggedInName] = useState<string | null>(null);
   const [loggedInStudent, setLoggedInStudent] = useState<StudentRecord | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [walletQrDataUrl, setWalletQrDataUrl] = useState<string>('');
   const [session, setSession] = useState<ReadingSession | null>(
     initialSession && initialSession.status === 'FINISHED' ? initialSession : null
   );
@@ -153,6 +157,28 @@ export function StudentKiosk({
   useEffect(() => {
     void loadRecentStudentNames().then(setRecentNames);
   }, []);
+
+  useEffect(() => {
+    if (!loggedInName || session) {
+      setWalletQrDataUrl('');
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const signed = await createWalletQrReceipt(loggedInName, settings.hmacSecret);
+      const dataUrl = await QRCode.toDataURL(JSON.stringify(signed), {
+        width: 220,
+        margin: 2,
+        color: { dark: '#2a2c41', light: '#ffffff' },
+      });
+      if (active) {
+        setWalletQrDataUrl(dataUrl);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loggedInName, session, settings.hmacSecret]);
 
   useEffect(() => {
     if (session?.status === 'FINISHED' && !loggedInStudent) {
@@ -780,39 +806,77 @@ export function StudentKiosk({
           </section>
 
           <aside className="panel-card">
-            <h2 style={{ margin: 0, fontSize: '1.3rem' }}>반짝 독서 약속</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: '0.95rem' }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                <Camera size={20} color="#14966a" style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <b>독서 자세 자동 인식</b>
-                  <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
-                    자리를 뜨거나 고개를 돌려 딴짓을 하면 <b>화면 테두리가 붉은색</b>으로 변하며 시간 측정이 멈춰요.{' '}
-                    {settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()
-                      ? `(${Math.max(15, settings.snapshotIntervalSec)}초마다 확인용 스냅샷이 교사 드라이브에 저장돼요)`
-                      : '(영상은 저장되지 않아요)'}
+            {loggedInName ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 12 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <QrCode size={20} color="#f06595" />
+                  <h2 style={{ margin: 0, fontSize: '1.3rem' }}>키오스크 구매 QR</h2>
+                </div>
+                <p style={{ margin: 0, color: 'var(--ink-muted)', fontSize: '0.88rem', lineHeight: 1.5 }}>
+                  키오스크 상점 카메라에 이 QR을 비추면 <b>{loggedInName}</b> 학생의 누적 포인트로 바로 결제할 수 있어요.
+                </p>
+                {walletQrDataUrl ? (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 22,
+                      background: '#ffffff',
+                      boxShadow: 'var(--neu-raised-sm)',
+                    }}
+                  >
+                    <img
+                      src={walletQrDataUrl}
+                      alt={`${loggedInName} 학생 구매용 QR 코드`}
+                      style={{ width: 190, height: 190, display: 'block', borderRadius: 10 }}
+                    />
                   </div>
+                ) : (
+                  <div style={{ width: 214, height: 214, display: 'grid', placeItems: 'center', color: 'var(--ink-muted)' }}>
+                    구매 QR 생성 중...
+                  </div>
+                )}
+                <div className="cute-badge-chip" style={{ fontSize: '0.86rem' }}>
+                  사용 가능 잔액:{' '}
+                  {(loggedInStudent?.earnedPoints ?? 0) - (loggedInStudent?.spentPoints ?? 0)} P
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                <Mic size={20} color="#e67700" style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <b>실시간 소음 및 최고 소음 기록</b>
-                  <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
-                    시작 시 3초간 주변 평균 소음을 재요. 평균보다 크면 경고가 뜨고, 퇴장 처리 없이 독서 중 최고 소음과 시각만 기록해요.
+            ) : (
+              <>
+                <h2 style={{ margin: 0, fontSize: '1.3rem' }}>반짝 독서 약속</h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: '0.95rem' }}>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <Camera size={20} color="#14966a" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <b>독서 자세 자동 인식</b>
+                      <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
+                        자리를 뜨거나 고개를 돌려 딴짓을 하면 <b>화면 테두리가 붉은색</b>으로 변하며 시간 측정이 멈춰요.{' '}
+                        {settings.snapshotEnabled && settings.snapshotWebhookUrl.trim()
+                          ? `(${Math.max(15, settings.snapshotIntervalSec)}초마다 확인용 스냅샷이 교사 드라이브에 저장돼요)`
+                          : '(영상은 저장되지 않아요)'}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <Mic size={20} color="#e67700" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <b>실시간 소음 및 최고 소음 기록</b>
+                      <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
+                        시작 시 3초간 주변 평균 소음을 재요. 평균보다 크면 경고가 뜨고, 퇴장 처리 없이 독서 중 최고 소음과 시각만 기록해요.
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <ShieldCheck size={20} color="#f06595" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <b>키오스크 결제 & Firebase 안전 저장</b>
+                      <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
+                        로그인 화면이나 종료 영수증의 <b>QR 코드</b>를 키오스크 카메라에 스캔하면 포인트를 차감해 원하는 물건을 구입할 수 있어요.
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                <ShieldCheck size={20} color="#f06595" style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <b>키오스크 결제 & Firebase 안전 저장</b>
-                  <div style={{ color: 'var(--ink-muted)', marginTop: 2 }}>
-                    종료 시 발급되는 <b>QR 영수증</b>을 키오스크 카메라에 스캔하면 포인트를 차감해 원하는 물건을 구입할 수 있어요.
-                  </div>
-                </div>
-              </div>
-            </div>
+              </>
+            )}
             <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
               <span>
                 적립 허용 시간: <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>
