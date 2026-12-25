@@ -42,7 +42,7 @@ describe('StudentKiosk', () => {
     expect(screen.getByText('이어서 읽기')).toBeTruthy();
   });
 
-  it('requires admin PIN outside allowed reading hours and shows remembered tablet names as quick-start buttons', async () => {
+  it('allows checking points and purchase QR outside allowed hours, while requiring admin PIN to start reading', async () => {
     await recordRecentStudentName('이서연');
     await recordRecentStudentName('박서준');
 
@@ -51,7 +51,7 @@ describe('StudentKiosk', () => {
 
     render(
       <StudentKiosk
-        settings={DEFAULT_APP_SETTINGS}
+        settings={{ ...DEFAULT_APP_SETTINGS, firebaseConfig: null }}
         initialSession={null}
         initialQueue={[]}
         showInstallButton={false}
@@ -59,15 +59,23 @@ describe('StudentKiosk', () => {
       />
     );
 
+    // Outside allowed hours: can still enter Setup, view remembered quick names, login, and view QR
     fireEvent.click(screen.getByRole('button', { name: /책피바라 시작하기/ }));
+    await waitFor(() => expect(screen.getByText('독서 시간 측정 시작하기')).toBeTruthy());
+    expect(screen.getByRole('button', { name: /이서연/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /박서준/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /이서연/ }));
+    await waitFor(() => expect(screen.getByText('이서연 학생')).toBeTruthy());
+    expect(screen.getByText('키오스크 구매 QR')).toBeTruthy();
+
+    // Starting reading outside allowed hours requires admin PIN
+    fireEvent.click(screen.getByRole('button', { name: /독서 시작하기/ }));
     expect(screen.getByText('적립 허용 시간 외 접속 확인')).toBeTruthy();
 
     fireEvent.change(screen.getByPlaceholderText('관리자 PIN 입력'), { target: { value: '7414' } });
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
-
-    await waitFor(() => expect(screen.getByText('독서 시간 측정 시작하기')).toBeTruthy());
-    expect(screen.getByRole('button', { name: /이서연/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /박서준/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('적립 허용 시간 외 접속 확인')).toBeNull());
   });
 
   it('logs in by name (or quick button) to display accumulated points and Start Reading CTA, and shows total points on finish', async () => {

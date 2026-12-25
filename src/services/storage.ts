@@ -21,6 +21,7 @@ const KEY_ACTIVE_SESSION = 'active_session';
 const KEY_SYNC_QUEUE = 'sync_queue';
 const KEY_CATALOG = 'kiosk_catalog';
 const KEY_RECENT_NAMES = 'recent_student_names';
+const KEY_PENDING_STUDENT_KEYS = 'pending_student_sync_keys';
 const LS_RECENT_NAMES_KEY = 'chaekpybara_recent_names_v1';
 
 // In-memory fallback for environments without IndexedDB (e.g. jsdom tests / private mode)
@@ -253,4 +254,37 @@ export async function recordRecentStudentName(rawName: string): Promise<string[]
     memoryKv.set(KEY_RECENT_NAMES, next);
   }
   return next;
+}
+
+export async function loadPendingStudentSyncKeys(): Promise<string[]> {
+  const db = await getDb();
+  const keys = db
+    ? ((await db.get(STORE_KV, KEY_PENDING_STUDENT_KEYS)) as string[] | undefined)
+    : (memoryKv.get(KEY_PENDING_STUDENT_KEYS) as string[] | undefined);
+  return Array.isArray(keys) ? keys.filter((k) => typeof k === 'string' && k.length > 0) : [];
+}
+
+export async function markStudentPendingSync(studentKey: string): Promise<void> {
+  if (!studentKey) return;
+  const existing = await loadPendingStudentSyncKeys();
+  if (existing.includes(studentKey)) return;
+  const next = [...existing, studentKey];
+  const db = await getDb();
+  if (db) {
+    await db.put(STORE_KV, next, KEY_PENDING_STUDENT_KEYS);
+  } else {
+    memoryKv.set(KEY_PENDING_STUDENT_KEYS, next);
+  }
+}
+
+export async function clearStudentPendingSync(studentKey: string): Promise<void> {
+  const existing = await loadPendingStudentSyncKeys();
+  if (!existing.includes(studentKey)) return;
+  const next = existing.filter((k) => k !== studentKey);
+  const db = await getDb();
+  if (db) {
+    await db.put(STORE_KV, next, KEY_PENDING_STUDENT_KEYS);
+  } else {
+    memoryKv.set(KEY_PENDING_STUDENT_KEYS, next);
+  }
 }

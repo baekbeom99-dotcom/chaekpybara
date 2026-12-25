@@ -68,10 +68,10 @@ export function App() {
     })();
   }, []);
 
-  // Re-sync shared Firebase settings when tablet regains Wi-Fi or wakes from sleep
+  // Re-sync shared Firebase settings & flush any offline-pending points when tablet regains Wi-Fi or wakes from sleep
   useEffect(() => {
     if (!loaded) return;
-    const syncRemoteSettings = () => {
+    const syncRemoteOnWake = () => {
       void fetchEventSettings(settings.firebaseConfig, settings.eventId, settings).then((merged) => {
         if (
           merged.snapshotWebhookUrl !== settings.snapshotWebhookUrl ||
@@ -82,18 +82,21 @@ export function App() {
           setSettings(merged);
         }
       });
+      void flushStoredSyncQueue(settings.firebaseConfig, settings.eventId).then((remaining) => {
+        setInitialQueue(remaining);
+      });
     };
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        syncRemoteSettings();
+        syncRemoteOnWake();
       }
     };
 
-    window.addEventListener('online', syncRemoteSettings);
+    window.addEventListener('online', syncRemoteOnWake);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('online', syncRemoteSettings);
+      window.removeEventListener('online', syncRemoteOnWake);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [loaded, settings]);

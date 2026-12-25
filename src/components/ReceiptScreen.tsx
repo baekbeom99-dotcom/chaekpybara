@@ -10,6 +10,7 @@ import { ReadingMascot } from './CuteMascots';
 interface ReceiptScreenProps {
   session: ReadingSession;
   studentSummary?: StudentRecord | null;
+  autoFinishNotice?: string | null;
   hmacSecret: string;
   hasFirebase: boolean;
   pendingCount: number;
@@ -21,6 +22,7 @@ interface ReceiptScreenProps {
 export function ReceiptScreen({
   session,
   studentSummary = null,
+  autoFinishNotice = null,
   hmacSecret,
   hasFirebase,
   pendingCount,
@@ -79,6 +81,10 @@ export function ReceiptScreen({
             </p>
           </div>
         </div>
+
+        {autoFinishNotice && (
+          <div className="notice-banner notice-banner--warn">{autoFinishNotice}</div>
+        )}
 
         <div className="peak-stats-grid">
           <div className="stat-tile">

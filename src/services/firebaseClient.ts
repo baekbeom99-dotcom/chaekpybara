@@ -29,11 +29,14 @@ import {
   type StudentRecord,
 } from '../types/reading';
 import {
+  clearStudentPendingSync,
   deleteLocalStudent,
   getLocalStudent,
   loadLocalCatalog,
   loadLocalStudents,
+  loadPendingStudentSyncKeys,
   loadSyncQueue,
+  markStudentPendingSync,
   saveLocalCatalog,
   saveLocalStudent,
   saveSettings,
@@ -193,6 +196,15 @@ export async function saveEventSettings(
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs = 10_000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      window.setTimeout(() => reject(new Error('네트워크 응답 시간 초과')), timeoutMs)
+    ),
+  ]);
+}
+
 /**
  * Minimal-traffic delta sync from Student Mode:
  * 1 single transaction on `students/{studentKey}`, only called on finish/exit
@@ -220,28 +232,75 @@ export async function syncCheckpointDelta(
   await saveLocalStudent(localUpdated);
 
   if (!isValidFirebaseConfig(config)) {
+    await markStudentPendingSync(studentKey);
     return { ok: false, student: localUpdated, error: 'Firebase 미설정 (로컬 저장됨)' };
   }
 
   try {
     const db = await getFirestoreInstance(config);
     const ref = studentDocRef(db, eventId, studentKey);
-    const mergedRecord = await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      const existing = snap.exists() ? (snap.data() as StudentRecord) : null;
-      const merged = applySessionDeltaToStudent(existing, deltaInput);
-      tx.set(ref, merged);
-      return merged;
-    });
+    const mergedRecord = await withTimeout(
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const existing = snap.exists() ? (snap.data() as StudentRecord) : null;
+        const merged = applySessionDeltaToStudent(existing, deltaInput);
+        tx.set(ref, merged);
+        return merged;
+      })
+    );
     await saveLocalStudent(mergedRecord);
     return { ok: true, student: mergedRecord };
   } catch (err) {
+    await markStudentPendingSync(studentKey);
     return {
       ok: false,
       student: localUpdated,
       error: err instanceof Error ? err.message : 'Firebase 동기화 실패',
     };
   }
+}
+
+async function pushMissedLocalSessions(
+  config: FirebaseConfig,
+  eventId: string,
+  localStudent: StudentRecord
+): Promise<StudentRecord | null> {
+  const db = await getFirestoreInstance(config);
+  const ref = studentDocRef(db, eventId, localStudent.studentKey);
+  const entries = Object.entries(localStudent.claimedSessions ?? {});
+
+  if (entries.length === 0 && localStudent.earnedPoints === 0) {
+    return null;
+  }
+
+  const merged = await withTimeout(
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      let acc = snap.exists() ? (snap.data() as StudentRecord) : null;
+      for (const [sid, claim] of entries) {
+        acc = applySessionDeltaToStudent(acc, {
+          studentName: localStudent.studentName,
+          sessionId: sid,
+          activeReadingSec: claim.sec,
+          points: claim.pts,
+          peakNoise: claim.peak,
+          nowIso: claim.updatedAt || localStudent.updatedAt,
+          status:
+            localStudent.activeSessionId === sid
+              ? (localStudent.activeStatus ?? 'FINISHED')
+              : 'FINISHED',
+        });
+      }
+      if (!acc) {
+        acc = localStudent;
+      }
+      tx.set(ref, acc);
+      return acc;
+    })
+  );
+
+  await saveLocalStudent(merged);
+  return merged;
 }
 
 export async function fetchStudentByName(
@@ -262,17 +321,40 @@ export async function fetchStudentByName(
     const db = await getFirestoreInstance(config);
     const snap = await getDoc(studentDocRef(db, eventId, studentKey));
     if (!snap.exists()) {
+      if (local && local.earnedPoints > 0) {
+        try {
+          const pushed = await pushMissedLocalSessions(config, eventId, local);
+          if (pushed) {
+            await clearStudentPendingSync(studentKey);
+            return { student: pushed, source: 'firebase' };
+          }
+        } catch {
+          // Keep local offline copy
+        }
+      }
       return { student: local, source: 'firebase' };
     }
     const remote = snap.data() as StudentRecord;
-    // Pick whichever record has more accumulated reading/points if local queue is ahead
-    const useLocal =
+    // If local cache holds unsynced offline sessions ahead of remote, push them up immediately!
+    const hasMissingLocalSessions =
       local !== null &&
-      (local.earnedPoints > remote.earnedPoints ||
-        local.activeReadingSec > remote.activeReadingSec);
-    const winner = useLocal ? local : remote;
-    await saveLocalStudent(winner);
-    return { student: winner, source: 'firebase' };
+      Object.entries(local.claimedSessions ?? {}).some(([sid, claim]) => {
+        const remoteClaim = remote.claimedSessions?.[sid];
+        return !remoteClaim || claim.pts > remoteClaim.pts || claim.sec > remoteClaim.sec;
+      });
+    if (hasMissingLocalSessions && local) {
+      try {
+        const pushed = await pushMissedLocalSessions(config, eventId, local);
+        if (pushed) {
+          await clearStudentPendingSync(studentKey);
+          return { student: pushed, source: 'firebase' };
+        }
+      } catch {
+        return { student: local, source: 'local' };
+      }
+    }
+    await saveLocalStudent(remote);
+    return { student: remote, source: 'firebase' };
   } catch {
     return { student: local, source: 'local' };
   }
@@ -283,13 +365,39 @@ export async function flushStoredSyncQueue(
   eventId: string
 ): Promise<CheckpointPayload[]> {
   const queue = await loadSyncQueue();
-  if (queue.length === 0) return [];
-  const { remaining } = await flushQueue(queue, async (payload) => {
-    const res = await syncCheckpointDelta(config, eventId, payload);
-    if (!isValidFirebaseConfig(config)) return true;
-    return res.ok;
-  });
-  await saveSyncQueue(remaining);
+  let remaining: CheckpointPayload[] = queue;
+
+  if (queue.length > 0) {
+    const res = await flushQueue(queue, async (payload) => {
+      const syncRes = await syncCheckpointDelta(config, eventId, payload);
+      if (!isValidFirebaseConfig(config)) return true;
+      return syncRes.ok;
+    });
+    remaining = res.remaining;
+    await saveSyncQueue(remaining);
+  }
+
+  // Also reconcile any locally recorded students whose earlier offline points never reached Firestore
+  if (isValidFirebaseConfig(config)) {
+    const pendingKeys = await loadPendingStudentSyncKeys();
+    const stillQueuedKeys = new Set(remaining.map((p) => normalizeStudentKey(p.studentName)));
+
+    for (const studentKey of pendingKeys) {
+      if (stillQueuedKeys.has(studentKey)) continue;
+      const local = await getLocalStudent(studentKey);
+      if (!local) {
+        await clearStudentPendingSync(studentKey);
+        continue;
+      }
+      try {
+        await pushMissedLocalSessions(config, eventId, local);
+        await clearStudentPendingSync(studentKey);
+      } catch {
+        // Leave key marked pending for next online retry
+      }
+    }
+  }
+
   return remaining;
 }
 

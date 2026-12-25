@@ -27,6 +27,7 @@ import { useNoiseMonitor } from '../hooks/useNoiseMonitor';
 import { useWakeLock } from '../hooks/useWakeLock';
 import {
   fetchStudentByName,
+  flushStoredSyncQueue,
   isValidFirebaseConfig,
   syncCheckpointDelta,
 } from '../services/firebaseClient';
@@ -96,6 +97,7 @@ export function StudentKiosk({
     | null
   >(null);
   const [schedulePausedReason, setSchedulePausedReason] = useState<string | null>(null);
+  const [autoFinishNotice, setAutoFinishNotice] = useState<string | null>(null);
 
   const faceDetector = useFaceReadingDetector(settings);
   const noiseMonitor = useNoiseMonitor(settings);
@@ -106,6 +108,9 @@ export function StudentKiosk({
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
+
+  const finishingRef = useRef(false);
+  const finalizeReadingRef = useRef<(reason?: string) => Promise<void>>(async () => {});
 
   const prevNoiseSeverityRef = useRef<NoiseSeverity>('QUIET');
   const lastTickRef = useRef<number>(Date.now());
@@ -118,25 +123,43 @@ export function StudentKiosk({
   const hasFirebase = isValidFirebaseConfig(settings.firebaseConfig);
 
   const flushPendingSync = useCallback(async () => {
-    if (queueRef.current.length === 0) return;
-
     let latestErr: string | null = null;
-    const { remaining } = await flushQueue(queueRef.current, async (payload) => {
-      const res = await syncCheckpointDelta(settings.firebaseConfig, settings.eventId, payload);
-      if (res.student) {
-        setLoggedInStudent(res.student);
-      }
-      if (!res.ok && res.error) latestErr = res.error;
-      // If Firebase isn't configured, local IndexedDB already persisted it, so dequeue cleanly
-      if (!hasFirebase) return true;
-      return res.ok;
-    });
+    if (queueRef.current.length > 0) {
+      const { remaining } = await flushQueue(queueRef.current, async (payload) => {
+        const res = await syncCheckpointDelta(settings.firebaseConfig, settings.eventId, payload);
+        if (res.student) {
+          setLoggedInStudent(res.student);
+        }
+        if (!res.ok && res.error) latestErr = res.error;
+        if (!hasFirebase) return true;
+        return res.ok;
+      });
 
-    queueRef.current = remaining;
-    setSyncQueue(remaining);
-    setLastSyncError(remaining.length > 0 ? latestErr : null);
-    await saveSyncQueue(remaining);
-  }, [hasFirebase, settings.eventId, settings.firebaseConfig]);
+      queueRef.current = remaining;
+      setSyncQueue(remaining);
+      setLastSyncError(remaining.length > 0 ? latestErr : null);
+      await saveSyncQueue(remaining);
+    }
+
+    if (hasFirebase) {
+      const reconciled = await flushStoredSyncQueue(settings.firebaseConfig, settings.eventId);
+      if (reconciled.length !== queueRef.current.length) {
+        queueRef.current = reconciled;
+        setSyncQueue(reconciled);
+        await saveSyncQueue(reconciled);
+      }
+      if (loggedInName) {
+        const refreshed = await fetchStudentByName(
+          settings.firebaseConfig,
+          settings.eventId,
+          loggedInName
+        );
+        if (refreshed.student) {
+          setLoggedInStudent(refreshed.student);
+        }
+      }
+    }
+  }, [hasFirebase, loggedInName, settings.eventId, settings.firebaseConfig]);
 
   const enqueueAndFlush = useCallback(
     async (targetSession: ReadingSession) => {
@@ -210,8 +233,8 @@ export function StudentKiosk({
         isWithinReadingWindows(new Date(now), settings.allowedReadingWindows);
 
       if (!allowedNow) {
-        setSchedulePausedReason(
-          `허용 시간(${formatReadingWindowsSummary(settings.allowedReadingWindows)})이 종료되어 포인트 적립이 멈췄어요.`
+        void finalizeReadingRef.current(
+          `적립 허용 시간(${formatReadingWindowsSummary(settings.allowedReadingWindows)})이 종료되어 활동이 자동 종료되고 포인트가 적립되었어요.`
         );
         return;
       }
@@ -400,14 +423,8 @@ export function StudentKiosk({
   };
 
   const handleEnterStudentSetup = () => {
-    if (
-      timeOverrideUnlocked ||
-      isWithinReadingWindows(new Date(), settings.allowedReadingWindows)
-    ) {
-      setShowOpening(false);
-      return;
-    }
-    openTimeOverrideModal({ type: 'SETUP' });
+    // Allow accessing login, checking accumulated points, and showing purchase QR anytime
+    setShowOpening(false);
   };
 
   const handleLoginWithName = async (targetName?: string) => {
@@ -511,6 +528,8 @@ export function StudentKiosk({
           nowIso,
         });
 
+    finishingRef.current = false;
+    setAutoFinishNotice(null);
     lastSyncedSecRef.current = Math.floor(nextSession.activeReadingMs / 1000);
     setRecoverableSession(null);
     setSession(nextSession);
@@ -518,42 +537,49 @@ export function StudentKiosk({
     void enqueueAndFlush(nextSession);
   };
 
-  const handleFinishReading = async () => {
-    if (!sessionRef.current) return;
-    const currentSession = sessionRef.current;
-    const finalSnap =
-      settings.snapshotEnabled && settings.snapshotWebhookUrl.trim() ? captureSnapshot() : null;
-    const done = finishSession(currentSession, new Date().toISOString());
-    stopSensors();
-    setSchedulePausedReason(null);
-    setSession(done);
-    await saveActiveSession(done);
+  const handleFinishReading = async (reason?: string) => {
+    if (!sessionRef.current || finishingRef.current) return;
+    finishingRef.current = true;
+    try {
+      const currentSession = sessionRef.current;
+      const finalSnap =
+        settings.snapshotEnabled && settings.snapshotWebhookUrl.trim() ? captureSnapshot() : null;
+      const done = finishSession(currentSession, new Date().toISOString());
+      stopSensors();
+      setSchedulePausedReason(null);
+      setAutoFinishNotice(reason ?? null);
+      setSession(done);
+      await saveActiveSession(done);
 
-    if (finalSnap) {
-      const nowIso = new Date().toISOString();
-      await Promise.race([
-        uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
-          eventId: settings.eventId,
-          studentName: currentSession.studentName,
-          sessionId: currentSession.sessionId,
-          status: 'FINISHED',
-          capturedAt: nowIso,
-          imageBase64: finalSnap,
-          fileName: buildSnapshotFilename(`${currentSession.studentName}_완료`, nowIso),
-        }),
-        new Promise((resolve) => window.setTimeout(resolve, 4000)),
-      ]);
-    }
+      if (finalSnap) {
+        const nowIso = new Date().toISOString();
+        await Promise.race([
+          uploadSnapshotToDrive(settings.snapshotWebhookUrl, {
+            eventId: settings.eventId,
+            studentName: currentSession.studentName,
+            sessionId: currentSession.sessionId,
+            status: 'FINISHED',
+            capturedAt: nowIso,
+            imageBase64: finalSnap,
+            fileName: buildSnapshotFilename(`${currentSession.studentName}_완료`, nowIso),
+          }),
+          new Promise((resolve) => window.setTimeout(resolve, 4000)),
+        ]);
+      }
 
-    await enqueueAndFlush(done);
-    if (queueRef.current.length > 0 && hasFirebase) {
-      window.setTimeout(() => {
-        if (queueRef.current.length > 0) {
-          void flushPendingSync();
-        }
-      }, 1500);
+      await enqueueAndFlush(done);
+      if (queueRef.current.length > 0 && hasFirebase) {
+        window.setTimeout(() => {
+          if (queueRef.current.length > 0) {
+            void flushPendingSync();
+          }
+        }, 1500);
+      }
+    } finally {
+      finishingRef.current = false;
     }
   };
+  finalizeReadingRef.current = handleFinishReading;
 
   const handleStartNewStudent = async () => {
     stopSensors();
@@ -564,6 +590,7 @@ export function StudentKiosk({
     setLoggedInStudent(null);
     setTimeOverrideUnlocked(false);
     setSchedulePausedReason(null);
+    setAutoFinishNotice(null);
     setShowOpening(true);
     lastSyncedSecRef.current = -1;
     await saveActiveSession(null);
@@ -880,6 +907,9 @@ export function StudentKiosk({
             <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
               <span>
                 적립 허용 시간: <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>
+                {!timeOverrideUnlocked &&
+                  !isWithinReadingWindows(new Date(), settings.allowedReadingWindows) &&
+                  ' (현재 시간 외 — 포인트·QR 확인 가능, 독서 시작 시 관리자 PIN 필요)'}
               </span>
               {timeOverrideUnlocked && (
                 <span style={{ color: '#e67700' }}>관리자 비번으로 시간 외 허용됨</span>
@@ -906,6 +936,7 @@ export function StudentKiosk({
         <ReceiptScreen
           session={session}
           studentSummary={loggedInStudent}
+          autoFinishNotice={autoFinishNotice}
           hmacSecret={settings.hmacSecret}
           hasFirebase={hasFirebase}
           pendingCount={syncQueue.length}
