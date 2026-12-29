@@ -167,13 +167,13 @@ export interface KioskProduct {
 }
 
 export const DEFAULT_KIOSK_PRODUCTS: KioskProduct[] = [
-  { id: 'prod-pokemon-keyring', name: '포켓몬 키링', price: 300, stock: 0, emoji: '⚡', enabled: true, comingSoon: true },
-  { id: 'prod-fuggler-keyring', name: '퍼글러 키링', price: 300, stock: 0, emoji: '👾', enabled: true, comingSoon: true },
-  { id: 'prod-usahana-keyring', name: '우사하나 키링', price: 300, stock: 0, emoji: '🐰', enabled: true, comingSoon: true },
-  { id: 'prod-miniblock', name: '미니블럭', price: 200, stock: 0, emoji: '🧱', enabled: true, comingSoon: true },
-  { id: 'prod-monchhichi-keyring', name: '몬치치 키링', price: 300, stock: 0, emoji: '🐵', enabled: true, comingSoon: true },
-  { id: 'prod-keycap-diy', name: '키캡diy세트', price: 400, stock: 0, emoji: '⌨️', enabled: true, comingSoon: true },
-  { id: 'prod-chiikawa-keyring', name: '먼작귀 키링', price: 300, stock: 0, emoji: '🐾', enabled: true, comingSoon: true },
+  { id: 'prod-pokemon-keyring', name: '포켓몬 키링', price: 240, stock: 0, emoji: '⚡', enabled: true, comingSoon: true },
+  { id: 'prod-fuggler-keyring', name: '퍼글러 키링', price: 240, stock: 0, emoji: '👾', enabled: true, comingSoon: true },
+  { id: 'prod-usahana-keyring', name: '우사하나 키링', price: 240, stock: 0, emoji: '🐰', enabled: true, comingSoon: true },
+  { id: 'prod-miniblock', name: '미니블럭', price: 160, stock: 0, emoji: '🧱', enabled: true, comingSoon: true },
+  { id: 'prod-monchhichi-keyring', name: '몬치치 키링', price: 240, stock: 0, emoji: '🐵', enabled: true, comingSoon: true },
+  { id: 'prod-keycap-diy', name: '키캡diy세트', price: 320, stock: 0, emoji: '⌨️', enabled: true, comingSoon: true },
+  { id: 'prod-chiikawa-keyring', name: '먼작귀 키링', price: 240, stock: 0, emoji: '🐾', enabled: true, comingSoon: true },
 ];
 
 const LEGACY_DEFAULT_PRODUCT_IDS = new Set([
