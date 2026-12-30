@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_APP_SETTINGS } from '../types/reading';
 import {
   formatReadingWindowsSummary,
+  getEffectiveReadingWindows,
   isWithinReadingWindows,
   parseTimeToMinutes,
 } from './readingSchedule';
@@ -30,6 +31,25 @@ describe('readingSchedule', () => {
     expect(isWithinReadingWindows(makeLocalDate(12, 15), windows)).toBe(true);
     expect(isWithinReadingWindows(makeLocalDate(13, 0), windows)).toBe(true);
     expect(isWithinReadingWindows(makeLocalDate(13, 1), windows)).toBe(false);
+  });
+
+  it('supports overnight window 16:40~다음날 08:00 for 이지훈 only', () => {
+    const jhWindows = getEffectiveReadingWindows(DEFAULT_APP_SETTINGS, '이지훈');
+    const otherWindows = getEffectiveReadingWindows(DEFAULT_APP_SETTINGS, '김하늘');
+
+    expect(isWithinReadingWindows(makeLocalDate(16, 39), jhWindows)).toBe(false);
+    expect(isWithinReadingWindows(makeLocalDate(16, 40), jhWindows)).toBe(true);
+    expect(isWithinReadingWindows(makeLocalDate(23, 59), jhWindows)).toBe(true);
+    expect(isWithinReadingWindows(makeLocalDate(0, 0), jhWindows)).toBe(true);
+    expect(isWithinReadingWindows(makeLocalDate(8, 0), jhWindows)).toBe(true);
+    expect(isWithinReadingWindows(makeLocalDate(8, 1), jhWindows)).toBe(false);
+    expect(isWithinReadingWindows(makeLocalDate(8, 45), jhWindows)).toBe(true);
+
+    expect(isWithinReadingWindows(makeLocalDate(20, 0), otherWindows)).toBe(false);
+    expect(isWithinReadingWindows(makeLocalDate(7, 30), otherWindows)).toBe(false);
+    expect(formatReadingWindowsSummary(jhWindows)).toBe(
+      '08:40~09:10, 12:15~13:00, 16:40~다음날 08:00'
+    );
   });
 
   it('formats window summary cleanly', () => {

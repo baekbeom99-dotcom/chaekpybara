@@ -104,6 +104,9 @@ export function AdminConsole({
   const [copiedDriveScript, setCopiedDriveScript] = useState(false);
   const [configQrUrl, setConfigQrUrl] = useState('');
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
+  const [extraStudentName, setExtraStudentName] = useState('');
+  const [extraStudentStart, setExtraStudentStart] = useState('16:40');
+  const [extraStudentEnd, setExtraStudentEnd] = useState('08:00');
 
   useEffect(() => {
     setDraft(settings);
@@ -922,6 +925,125 @@ export function AdminConsole({
                   ))}
                 </div>
               )}
+
+              <div
+                style={{
+                  borderTop: '1px dashed rgba(45, 42, 68, 0.14)',
+                  paddingTop: 12,
+                  marginTop: 4,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '0.98rem' }}>학생별 추가 허용 시간</h4>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    종료 시각이 시작보다 빠르면 다음날까지(야간) 자동 허용됩니다. 변경 후 아래 설정 저장을 눌러주세요.
+                  </span>
+                </div>
+
+                {Object.entries(draft.studentAllowedReadingWindows ?? {}).map(([name, wins]) =>
+                  wins.map((win, idx) => (
+                    <div key={`${name}-${idx}`} className="schedule-window-row">
+                      <span className="field-label" style={{ minWidth: 64 }}>
+                        {name}
+                      </span>
+                      <input
+                        type="time"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 시작`}
+                        className="text-input"
+                        value={win.start}
+                        onChange={(e) => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const updated = [...(current[name] ?? [])];
+                          updated[idx] = { ...win, start: e.target.value };
+                          current[name] = updated;
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      />
+                      <span style={{ fontWeight: 700 }}>
+                        {win.end < win.start ? '~ 다음날' : '~'}
+                      </span>
+                      <input
+                        type="time"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 종료`}
+                        className="text-input"
+                        value={win.end}
+                        onChange={(e) => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const updated = [...(current[name] ?? [])];
+                          updated[idx] = { ...win, end: e.target.value };
+                          current[name] = updated;
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 삭제`}
+                        onClick={() => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const remaining = (current[name] ?? []).filter((_, i) => i !== idx);
+                          if (remaining.length === 0) {
+                            delete current[name];
+                          } else {
+                            current[name] = remaining;
+                          }
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      >
+                        <Trash2 size={14} color="#ef4444" />
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                <div className="schedule-window-row">
+                  <input
+                    type="text"
+                    className="text-input"
+                    style={{ maxWidth: 110 }}
+                    placeholder="학생 이름"
+                    value={extraStudentName}
+                    onChange={(e) => setExtraStudentName(e.target.value)}
+                  />
+                  <input
+                    type="time"
+                    className="text-input"
+                    aria-label="새 학생 허용 시작 시각"
+                    value={extraStudentStart}
+                    onChange={(e) => setExtraStudentStart(e.target.value)}
+                  />
+                  <span style={{ fontWeight: 700 }}>
+                    {extraStudentEnd < extraStudentStart ? '~ 다음날' : '~'}
+                  </span>
+                  <input
+                    type="time"
+                    className="text-input"
+                    aria-label="새 학생 허용 종료 시각"
+                    value={extraStudentEnd}
+                    onChange={(e) => setExtraStudentEnd(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => {
+                      const trimmed = extraStudentName.trim();
+                      if (!trimmed) return;
+                      const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                      current[trimmed] = [
+                        ...(current[trimmed] ?? []),
+                        { start: extraStudentStart, end: extraStudentEnd },
+                      ];
+                      setDraft({ ...draft, studentAllowedReadingWindows: current });
+                      setExtraStudentName('');
+                    }}
+                  >
+                    <Plus size={14} /> 학생 추가
+                  </button>
+                </div>
+              </div>
             </div>
 
             <h3 style={{ margin: 0 }}>Firebase Firestore 연결 & 행사 설정</h3>
@@ -1229,6 +1351,125 @@ export function AdminConsole({
                   ))}
                 </div>
               )}
+
+              <div
+                style={{
+                  borderTop: '1px dashed rgba(45, 42, 68, 0.14)',
+                  paddingTop: 12,
+                  marginTop: 4,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '0.98rem' }}>학생별 추가 허용 시간</h4>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    종료 시각이 시작보다 빠르면 다음날까지(야간) 자동 허용됩니다. 변경 후 아래 설정 저장을 눌러주세요.
+                  </span>
+                </div>
+
+                {Object.entries(draft.studentAllowedReadingWindows ?? {}).map(([name, wins]) =>
+                  wins.map((win, idx) => (
+                    <div key={`${name}-${idx}`} className="schedule-window-row">
+                      <span className="field-label" style={{ minWidth: 64 }}>
+                        {name}
+                      </span>
+                      <input
+                        type="time"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 시작`}
+                        className="text-input"
+                        value={win.start}
+                        onChange={(e) => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const updated = [...(current[name] ?? [])];
+                          updated[idx] = { ...win, start: e.target.value };
+                          current[name] = updated;
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      />
+                      <span style={{ fontWeight: 700 }}>
+                        {win.end < win.start ? '~ 다음날' : '~'}
+                      </span>
+                      <input
+                        type="time"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 종료`}
+                        className="text-input"
+                        value={win.end}
+                        onChange={(e) => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const updated = [...(current[name] ?? [])];
+                          updated[idx] = { ...win, end: e.target.value };
+                          current[name] = updated;
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        aria-label={`${name} 추가 허용 시간 ${idx + 1} 삭제`}
+                        onClick={() => {
+                          const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                          const remaining = (current[name] ?? []).filter((_, i) => i !== idx);
+                          if (remaining.length === 0) {
+                            delete current[name];
+                          } else {
+                            current[name] = remaining;
+                          }
+                          setDraft({ ...draft, studentAllowedReadingWindows: current });
+                        }}
+                      >
+                        <Trash2 size={14} color="#ef4444" />
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                <div className="schedule-window-row">
+                  <input
+                    type="text"
+                    className="text-input"
+                    style={{ maxWidth: 110 }}
+                    placeholder="학생 이름"
+                    value={extraStudentName}
+                    onChange={(e) => setExtraStudentName(e.target.value)}
+                  />
+                  <input
+                    type="time"
+                    className="text-input"
+                    aria-label="새 학생 허용 시작 시각"
+                    value={extraStudentStart}
+                    onChange={(e) => setExtraStudentStart(e.target.value)}
+                  />
+                  <span style={{ fontWeight: 700 }}>
+                    {extraStudentEnd < extraStudentStart ? '~ 다음날' : '~'}
+                  </span>
+                  <input
+                    type="time"
+                    className="text-input"
+                    aria-label="새 학생 허용 종료 시각"
+                    value={extraStudentEnd}
+                    onChange={(e) => setExtraStudentEnd(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => {
+                      const trimmed = extraStudentName.trim();
+                      if (!trimmed) return;
+                      const current = { ...(draft.studentAllowedReadingWindows ?? {}) };
+                      current[trimmed] = [
+                        ...(current[trimmed] ?? []),
+                        { start: extraStudentStart, end: extraStudentEnd },
+                      ];
+                      setDraft({ ...draft, studentAllowedReadingWindows: current });
+                      setExtraStudentName('');
+                    }}
+                  >
+                    <Plus size={14} /> 학생 추가
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

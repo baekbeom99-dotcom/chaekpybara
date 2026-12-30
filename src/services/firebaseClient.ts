@@ -159,12 +159,24 @@ export async function fetchEventSettings(
       return localSettings;
     }
     const remote = snap.data() as Partial<SharedEventSettings>;
+    const remoteHasStudentWindows =
+      (remote.settingsSchemaVersion ?? 0) >= 4 && remote.studentAllowedReadingWindows !== undefined;
     const merged: AppSettings = {
       ...localSettings,
       ...remote,
       allowedReadingWindows: Array.isArray(remote.allowedReadingWindows)
         ? remote.allowedReadingWindows
         : localSettings.allowedReadingWindows,
+      studentAllowedReadingWindows: remoteHasStudentWindows
+        ? remote.studentAllowedReadingWindows
+        : {
+            ...(localSettings.studentAllowedReadingWindows ?? {}),
+            ...(remote.studentAllowedReadingWindows ?? {}),
+          },
+      settingsSchemaVersion: Math.max(
+        remote.settingsSchemaVersion ?? 0,
+        localSettings.settingsSchemaVersion ?? 0
+      ),
       firebaseConfig: localSettings.firebaseConfig,
       eventId: localSettings.eventId,
     };

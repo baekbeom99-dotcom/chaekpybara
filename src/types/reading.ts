@@ -50,6 +50,7 @@ export interface AppSettings {
   teacherPin: string;
   eventTitle: string;
   allowedReadingWindows: ReadingTimeWindow[];
+  studentAllowedReadingWindows?: Record<string, ReadingTimeWindow[]>;
   settingsSchemaVersion?: number;
 }
 
@@ -83,7 +84,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     { start: '08:40', end: '09:10' },
     { start: '12:15', end: '13:00' },
   ],
-  settingsSchemaVersion: 3,
+  studentAllowedReadingWindows: {
+    이지훈: [{ start: '16:40', end: '08:00' }],
+  },
+  settingsSchemaVersion: 4,
 };
 
 export interface NoiseSampleResult {

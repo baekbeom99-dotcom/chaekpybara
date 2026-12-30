@@ -73,6 +73,13 @@ export async function loadSettings(): Promise<AppSettings> {
       Array.isArray(saved?.allowedReadingWindows) && (saved?.settingsSchemaVersion ?? 0) >= 3
         ? saved.allowedReadingWindows
         : structuredClone(DEFAULT_APP_SETTINGS.allowedReadingWindows),
+    studentAllowedReadingWindows:
+      (saved?.settingsSchemaVersion ?? 0) >= 4 && saved?.studentAllowedReadingWindows !== undefined
+        ? saved.studentAllowedReadingWindows
+        : {
+            ...structuredClone(DEFAULT_APP_SETTINGS.studentAllowedReadingWindows ?? {}),
+            ...(saved?.studentAllowedReadingWindows ?? {}),
+          },
     settingsSchemaVersion: DEFAULT_APP_SETTINGS.settingsSchemaVersion,
     firebaseConfig: saved?.firebaseConfig ?? DEFAULT_APP_SETTINGS.firebaseConfig,
     teacherPin:

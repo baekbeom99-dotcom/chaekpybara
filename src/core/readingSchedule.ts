@@ -1,4 +1,4 @@
-import type { ReadingTimeWindow } from '../types/reading';
+import type { AppSettings, ReadingTimeWindow } from '../types/reading';
 
 /**
  * Parses a "HH:MM" 24-hour string into minutes since midnight (0..1439).
@@ -17,6 +17,7 @@ export function parseTimeToMinutes(hhmm: string): number | null {
 /**
  * Checks whether `now` (in local time) falls inside at least one configured
  * reading window (inclusive of start and end minutes).
+ * Supports overnight windows (e.g., 16:40~08:00 where endMin < startMin).
  * An empty window list allows access at all times.
  */
 export function isWithinReadingWindows(
@@ -32,10 +33,14 @@ export function isWithinReadingWindows(
   for (const w of windows) {
     const startMin = parseTimeToMinutes(w.start);
     const endMin = parseTimeToMinutes(w.end);
-    if (startMin === null || endMin === null || endMin < startMin) {
+    if (startMin === null || endMin === null) {
       continue;
     }
-    if (currentMinutes >= startMin && currentMinutes <= endMin) {
+    if (endMin >= startMin) {
+      if (currentMinutes >= startMin && currentMinutes <= endMin) {
+        return true;
+      }
+    } else if (currentMinutes >= startMin || currentMinutes <= endMin) {
       return true;
     }
   }
@@ -48,7 +53,51 @@ export function formatReadingWindowsSummary(windows: readonly ReadingTimeWindow[
     return '상시 허용';
   }
   return windows
-    .filter((w) => parseTimeToMinutes(w.start) !== null && parseTimeToMinutes(w.end) !== null)
-    .map((w) => `${w.start}~${w.end}`)
+    .map((w) => ({
+      w,
+      startMin: parseTimeToMinutes(w.start),
+      endMin: parseTimeToMinutes(w.end),
+    }))
+    .filter(
+      (entry): entry is { w: ReadingTimeWindow; startMin: number; endMin: number } =>
+        entry.startMin !== null && entry.endMin !== null
+    )
+    .map(({ w, startMin, endMin }) =>
+      endMin < startMin ? `${w.start}~다음날 ${w.end}` : `${w.start}~${w.end}`
+    )
     .join(', ');
+}
+
+/**
+ * Combines global allowed reading windows with any per-student extra windows.
+ * If global windows are empty ("상시 허용"), stays empty so all hours remain open.
+ */
+export function getEffectiveReadingWindows(
+  settings: Pick<AppSettings, 'allowedReadingWindows' | 'studentAllowedReadingWindows'>,
+  studentName?: string | null
+): ReadingTimeWindow[] {
+  const base = settings.allowedReadingWindows ?? [];
+  if (base.length === 0) {
+    return [];
+  }
+  const trimmed = studentName?.trim();
+  const overrides = settings.studentAllowedReadingWindows;
+  if (!trimmed || !overrides) {
+    return base;
+  }
+  const direct = overrides[trimmed];
+  if (Array.isArray(direct) && direct.length > 0) {
+    return [...base, ...direct];
+  }
+  const normalized = trimmed.replace(/\s+/g, '');
+  for (const [key, windows] of Object.entries(overrides)) {
+    if (
+      key.trim().replace(/\s+/g, '') === normalized &&
+      Array.isArray(windows) &&
+      windows.length > 0
+    ) {
+      return [...base, ...windows];
+    }
+  }
+  return base;
 }

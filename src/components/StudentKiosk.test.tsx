@@ -172,4 +172,41 @@ describe('StudentKiosk', () => {
     fireEvent.click(screen.getByRole('button', { name: /책피바라 시작하기/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /최유진/ })).toBeTruthy());
   });
+
+  it('allows 이지훈 to start reading during 16:40~08:00 without admin PIN while blocking other students', async () => {
+    await recordRecentStudentName('이지훈');
+    await recordRecentStudentName('이서연');
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 17, 20, 0, 0));
+
+    render(
+      <StudentKiosk
+        settings={{ ...DEFAULT_APP_SETTINGS, firebaseConfig: null }}
+        initialSession={null}
+        initialQueue={[]}
+        showInstallButton={false}
+        onOpenAdminMode={() => {}}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /책피바라 시작하기/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /이지훈/ })).toBeTruthy());
+
+    // Other student is still gated at 20:00
+    fireEvent.click(screen.getByRole('button', { name: /이서연/ }));
+    await waitFor(() => expect(screen.getByText('이서연 학생')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /독서 시작하기/ }));
+    expect(screen.getByText('적립 허용 시간 외 접속 확인')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    // Log in as 이지훈: sees 16:40~다음날 08:00 in notice and can start without PIN
+    fireEvent.click(screen.getByRole('button', { name: '다른 이름으로 로그인' }));
+    fireEvent.click(screen.getByRole('button', { name: /이지훈/ }));
+    await waitFor(() => expect(screen.getByText('이지훈 학생')).toBeTruthy());
+    expect(screen.getByText(/16:40~다음날 08:00/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /독서 시작하기/ }));
+    expect(screen.queryByText('적립 허용 시간 외 접속 확인')).toBeNull();
+  });
 });

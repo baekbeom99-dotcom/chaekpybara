@@ -12,6 +12,7 @@ import {
 import { createWalletQrReceipt } from '../core/qrReceipt';
 import {
   formatReadingWindowsSummary,
+  getEffectiveReadingWindows,
   isWithinReadingWindows,
 } from '../core/readingSchedule';
 import {
@@ -228,13 +229,16 @@ export function StudentKiosk({
       const dt = Math.min(10_000, Math.max(0, now - lastTickRef.current));
       lastTickRef.current = now;
 
+      const activeWindows = getEffectiveReadingWindows(
+        settings,
+        sessionRef.current?.studentName ?? loggedInName ?? studentName
+      );
       const allowedNow =
-        timeOverrideUnlocked ||
-        isWithinReadingWindows(new Date(now), settings.allowedReadingWindows);
+        timeOverrideUnlocked || isWithinReadingWindows(new Date(now), activeWindows);
 
       if (!allowedNow) {
         void finalizeReadingRef.current(
-          `적립 허용 시간(${formatReadingWindowsSummary(settings.allowedReadingWindows)})이 종료되어 활동이 자동 종료되고 포인트가 적립되었어요.`
+          `적립 허용 시간(${formatReadingWindowsSummary(activeWindows)})이 종료되어 활동이 자동 종료되고 포인트가 적립되었어요.`
         );
         return;
       }
@@ -465,10 +469,14 @@ export function StudentKiosk({
       return;
     }
 
+    const effectiveWindows = getEffectiveReadingWindows(
+      settings,
+      chosenName || resumeFrom?.studentName
+    );
     if (
       !bypassTimeCheck &&
       !timeOverrideUnlocked &&
-      !isWithinReadingWindows(new Date(), settings.allowedReadingWindows)
+      !isWithinReadingWindows(new Date(), effectiveWindows)
     ) {
       openTimeOverrideModal({ type: 'START', resumeFrom, quickName: chosenName });
       return;
@@ -904,17 +912,26 @@ export function StudentKiosk({
                 </div>
               </>
             )}
-            <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
-              <span>
-                적립 허용 시간: <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>
-                {!timeOverrideUnlocked &&
-                  !isWithinReadingWindows(new Date(), settings.allowedReadingWindows) &&
-                  ' (현재 시간 외 — 포인트·QR 확인 가능, 독서 시작 시 관리자 PIN 필요)'}
-              </span>
-              {timeOverrideUnlocked && (
-                <span style={{ color: '#e67700' }}>관리자 비번으로 시간 외 허용됨</span>
-              )}
-            </div>
+            {(() => {
+              const effectiveWindows = getEffectiveReadingWindows(
+                settings,
+                loggedInName ?? studentName
+              );
+              const allowedNow =
+                timeOverrideUnlocked || isWithinReadingWindows(new Date(), effectiveWindows);
+              return (
+                <div className="notice-banner notice-banner--quiet" style={{ fontSize: '0.84rem' }}>
+                  <span>
+                    적립 허용 시간: <b>{formatReadingWindowsSummary(effectiveWindows)}</b>
+                    {!allowedNow &&
+                      ' (현재 시간 외 — 포인트·QR 확인 가능, 독서 시작 시 관리자 PIN 필요)'}
+                  </span>
+                  {timeOverrideUnlocked && (
+                    <span style={{ color: '#e67700' }}>관리자 비번으로 시간 외 허용됨</span>
+                  )}
+                </div>
+              );
+            })()}
           </aside>
         </main>
       )}
@@ -983,8 +1000,20 @@ export function StudentKiosk({
             {pinPurpose === 'TIME_OVERRIDE' && (
               <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
                 현재 포인트 적립 허용 시간(
-                <b>{formatReadingWindowsSummary(settings.allowedReadingWindows)}</b>)이 아닙니다.
-                접속하려면 관리자 비밀번호를 입력해 주세요.
+                <b>
+                  {formatReadingWindowsSummary(
+                    getEffectiveReadingWindows(
+                      settings,
+                      pendingTimeAction?.type === 'START'
+                        ? pendingTimeAction.quickName ??
+                            pendingTimeAction.resumeFrom?.studentName ??
+                            loggedInName ??
+                            studentName
+                        : loggedInName ?? studentName
+                    )
+                  )}
+                </b>
+                )이 아닙니다. 접속하려면 관리자 비밀번호를 입력해 주세요.
               </p>
             )}
             <input
